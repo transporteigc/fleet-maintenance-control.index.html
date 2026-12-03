@@ -363,12 +363,12 @@ function diag(c){const L=id=>D.Llantas.find(x=>x.id===id);
  const box=p=>{const k=c+'|'+p,id=RS.map[k],l=id&&L(id),lv=l?lvlT(l,p):0;return `<div class="t ${l?'oc '+tc(lv):''} ${RS.map[k]!==RS.orig[k]?'ch':''} ${RS.marks.has(k)?'mk':''} ${RS.sel===k?'se':''}" data-k="${k}" ${l&&l.codigo_llanta?'title="Código impreso: '+esc(l.codigo_llanta)+'"':''}><small>${p}</small><br><b>${l?esc(l.codigo):'vacía'}</b>${l?(l.codigo_llanta?`<span class=cl title="Código impreso en la llanta">${esc(l.codigo_llanta)}</span>`:'<span class="cl nc">sin cód. impreso</span>'):''}${l&&l.prof_actual!==''&&l.prof_actual!=null?`<br><small>${esc(l.prof_actual)} mm</small>`:''}</div>`};
  return `<div class=eqb><div class=eqt>${esc(c)} · ${isTr(c)?'Tractocamión':'Tráiler'}</div>`+axes(c).map(a=>{const n=a.pos.length,h=n/2;return `<div class=ax><b>${a.ax}</b>${a.pos.slice(0,h).map(box).join('')}<span style="width:30px;border-top:3px solid #455"></span>${a.pos.slice(h).map(box).join('')}</div>`}).join('')+`<div class=ax><b>Repuesto</b>${box('Repuesto-1')}</div></div>`}
 const legend=()=>`<p class=lgd><span class="t-s ok"></span> Buena · <span class="t-s w"></span> Atención (≤ ${TH.otr[1]} mm; direccional ≤ ${TH.dir[1]}) · <span class="t-s x"></span> Cambiar (≤ ${TH.otr[0]} mm; direccional ≤ ${TH.dir[0]}) · sin color: sin profundidad registrada. En cada llanta: código interno (negrita) y, en el recuadro, el <b>código impreso en la llanta</b>. Umbrales iniciales ajustables (referencia RTM 1,6 mm).</p>`;
-async function tires(m,tab){RS=null;await Promise.all(['Tractocamiones','Traileres','Llantas','MovLlantas','Plan','Compras'].map(load));tab=tab||window.ltab||'rot';window.ltab=tab;
- const TS=[['rot','Taller de rotaciones'],['diag','Diagrama y retiro'],['compra','Nueva compra'],['hist','Historial de movimientos'],['rend','Rendimiento por km'],['inv','Inventario de llantas']];
+async function tires(m,tab){RS=null;await Promise.all(['Tractocamiones','Traileres','Llantas','MovLlantas','Plan','Compras'].map(load));tab=tab||window.ltab||'plan';window.ltab=tab;
+ const TS=[['plan','Plan y cumplimiento'],['reg','Registro de actividades'],['rot','Taller de rotaciones'],['diag','Diagrama y retiro'],['compra','Nueva compra'],['hist','Historial de movimientos'],['rend','Rendimiento por km'],['vida','Vida útil y renovación'],['inv','Inventario de llantas']];
  m.innerHTML=`<h3>Llantas</h3><div class=bar id=ltb>${TS.map(t=>`<button class="${t[0]===tab?'':'s'}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div id=lb></div>`;
  $('#ltb').onclick=e=>{if(e.target.dataset.t){if(tab==='rot')RS=null;tires(m,e.target.dataset.t)}};const b=$('#lb');
  if(!eqs().length){b.innerHTML='<p>Primero registre tractocamiones y tráileres (Configuración → Importar datos, o Flota).</p>';return}
- if(tab==='rot')rotView(b);else if(tab==='diag')diagView(b);else if(tab==='compra')buyView(b);else if(tab==='hist')histView(b);else if(tab==='rend')await rendView(b);else await list('Llantas',b)}
+ if(tab==='plan')await window.llPlan(b);else if(tab==='reg')await window.llReg(b);else if(tab==='vida')await window.llVida(b);else if(tab==='rot')rotView(b);else if(tab==='diag')diagView(b);else if(tab==='compra')buyView(b);else if(tab==='hist')histView(b);else if(tab==='rend')await rendView(b);else await list('Llantas',b)}
 function diagView(b){const cs=eqs().map(e=>e.codigo);window.dq=cs.includes(window.dq)?window.dq:cs[0];RS=rsInit(dq);
  b.innerHTML=`<div class=bar>${optSel('dsel',cs,dq)}</div><div class=dgs>${diag(dq)}</div>${legend()}<small>Clic en un puesto: instalar una llanta de bodega, retirarla (a bodega, taller, reencauche o baja) o ver su hoja de vida.</small>`;
  $('#dsel').onchange=e=>{dq=e.target.value;diagView(b)};b.querySelector('.dgs').onclick=e=>{const t=e.target.closest('.t');if(t)slot(t.dataset.k.split('|')[1],dq)}}
@@ -377,7 +377,8 @@ function slot(pos,eq){const l=D.Llantas.find(x=>x.estado==='Instalada'&&x.equipo
  if(l)$('#hv2').onclick=()=>tireInfo(l.codigo);
  if($('#ok'))$('#ok').onclick=async()=>{try{const t=l||D.Llantas.find(x=>x.id===$('#lc').value),rd=l?$('#rd').value:'',dest=l?{estado:rd,equipo:'',posicion:''}:{estado:'Instalada',equipo:eq,posicion:pos};
   await call('save','Llantas',{id:t.id,...dest,prof_actual:$('#mp').value||t.prof_actual});
-  await call('save','MovLlantas',{llanta:t.codigo,fecha:today(),origen:l?eq+'/'+pos:'Bodega',destino:l?rd:eq+'/'+pos,km:$('#mk').value,prof:$('#mp').value,motivo:(l?'[Retiro → '+rd+'] ':'[Instalación desde bodega] ')+$('#mo').value,responsable:U.u});d.close();msg('Movimiento registrado');tires($('#main'),'diag')}catch(e){msg(e,1)}}}
+  await call('save','MovLlantas',{llanta:t.codigo,fecha:today(),origen:l?eq+'/'+pos:'Bodega',destino:l?rd:eq+'/'+pos,km:$('#mk').value,prof:$('#mp').value,motivo:(l?'[Retiro → '+rd+'] ':'[Instalación desde bodega] ')+$('#mo').value,responsable:U.u});try{const _o={eq:eq,fecha:today(),km:$('#mk').value,obs:(l?'Retiro de '+t.codigo+' → '+rd:'Instalación de '+t.codigo)+' en '+pos+'. '+$('#mo').value,partes:'Puestos: '+pos+' ('+t.codigo+')'};await window.llAuto('MON',_o);if(l&&(rd==='Baja'||rd==='Reencauche'))await window.llAuto('VID',{..._o,obs:'Renovación: '+t.codigo+' sale a '+rd+'. '+$('#mo').value})}catch(_){}
+  d.close();msg('Movimiento registrado');tires($('#main'),'diag')}catch(e){msg(e,1)}}}
 function applyPat(k,c){const ax=axes(c),g=isTr(c)?ax.slice(1):ax,mir=(n,j)=>n-1-j,mv=[];
  if(k==='paralela'||k==='cruz')g.forEach((a,i)=>{const nx=g[(i+1)%g.length];a.pos.forEach((p,j)=>mv.push([p,nx.pos[k==='cruz'?mir(a.pos.length,j):j]]))});
  else if(k==='lado')ax.forEach(a=>a.pos.forEach((p,j)=>mv.push([p,a.pos[mir(a.pos.length,j)]])));
@@ -416,7 +417,8 @@ async function rotSave(b){const c=changes(),f=RS.f;if(!c.length)return msg('No h
    await call('save','MovLlantas',{llanta:l.codigo,fecha:f.fecha,origen:e1+'/'+p1,destino:e2+'/'+p2,km:km(e2),prof:pf,motivo:'['+nm+'] '+(f.obs||'')+(e1!==e2&&km(e1)?' · km origen '+km(e1):''),responsable:U.u})}
   for(const e of [RS.A,RS.B].filter(Boolean)){const k=km(e),q=(D.Tractocamiones||[]).find(t=>t.codigo===e);if(k&&q)await call('save','Tractocamiones',{id:q.id,km_actual:k,fecha_lectura:f.fecha})}
   if(['paralela','cruz','lado','dual','libre'].includes(tn)){const pl=(D.Plan||[]).find(p=>p.equipo===RS.A&&/^Rotaci/.test(p.actividad));if(pl)await call('save','Plan',{id:pl.id,ultima_fecha:f.fecha,...(f.kmA?{ultimo_valor:f.kmA}:{})})}
-  msg('Rotación registrada: '+c.length+' llanta(s)');RS=null;await tires($('#main'),'rot')}catch(x){msg('Error: '+x,1)}}
+  try{const es=new Set();c.forEach(x=>{es.add(x.from.split('|')[0]);es.add(x.to.split('|')[0])});const cod=['paralela','cruz','lado','dual','libre'].includes(tn)?'ROT':'MON',pp=e=>c.filter(x=>x.from.split('|')[0]===e||x.to.split('|')[0]===e).map(x=>{const t=L(x.id);return (x.to.split('|')[0]===e?x.to.split('|')[1]:x.from.split('|')[1])+' ('+(t?t.codigo:'')+')'}).join(', ');for(const e of es){if(e)await window.llAuto(cod,{eq:e,fecha:f.fecha,km:km(e),obs:'['+nm+'] '+(f.obs||''),partes:'Puestos: '+pp(e)})}}catch(_){}
+   msg('Rotación registrada: '+c.length+' llanta(s)');RS=null;await tires($('#main'),'rot')}catch(x){msg('Error: '+x,1)}}
 function buyView(b){const cs=eqs().map(e=>e.codigo),ps=eq=>eq?allPos(eq).map(p=>{const o=D.Llantas.find(x=>x.estado==='Instalada'&&x.equipo===eq&&x.posicion===p);return `<option value="${p}">${p}${o?' (ocupada: '+esc(o.codigo)+')':''}</option>`}).join(''):'';
  const I=(id,l,t,ex)=>`<div><label>${l}</label><input id=${id} type=${t||'text'} ${ex||''}></div>`;
  b.innerHTML=`<p>Registre aquí las llantas nuevas: quedan en bodega o instaladas en un puesto, con su movimiento y, si lo desea, su registro en Compras. Puede cargar varias de la misma factura con «Guardar y agregar otra».</p>
@@ -434,6 +436,7 @@ function buyView(b){const cs=eqs().map(e=>e.codigo),ps=eq=>eq?allPos(eq).map(p=>
    await call('save','Llantas',{codigo:cod,codigo_llanta:g('bu'),marca:g('bm'),modelo:g('bo'),medida:g('bs'),dot:g('bd'),fecha_compra:g('bf'),proveedor:g('bp'),factura:g('bn'),costo:g('bv'),prof_inicial:g('bi'),km_inicial:eq?g('bk'):'',estado:eq?'Instalada':'Bodega',equipo:eq,posicion:pos,prof_actual:g('bi'),presion:'',reencauches:'0'});
    await call('save','MovLlantas',{llanta:cod,fecha:g('bf'),origen:'Compra'+(g('bp')?' · '+g('bp'):''),destino:eq?eq+'/'+pos:'Bodega',km:g('bk'),prof:g('bi'),motivo:'[Compra nueva] '+(g('bn')?'Factura '+g('bn'):''),responsable:U.u});
    if($('#bx').checked)await call('save','Compras',{fecha:g('bf'),proveedor:g('bp'),item:'Llanta '+g('bm')+' '+g('bo')+' '+g('bs')+' · '+cod,cantidad:'1',valor:g('bv'),iva:'',entrega:g('bf'),garantia:'',factura:g('bn'),estado:'Recibida',ot:''});
+   try{if(eq){const _o={eq:eq,fecha:g('bf'),km:g('bk'),obs:'Instalación de llanta nueva '+cod+' en '+pos,partes:'Puestos: '+pos+' ('+cod+')'};await window.llAuto('MON',_o);if(old)await window.llAuto('VID',{..._o,obs:'Renovación: se retira '+old.codigo+' y se instala '+cod})}}catch(_){}
    msg('Llanta '+cod+' registrada');await Promise.all(['Llantas','MovLlantas','Compras'].map(load));if(again){$('#bc').value='';$('#bu').value='';$('#bd').value='';$('#be').onchange({target:$('#be')});$('#bc').focus()}else tires($('#main'),'inv')}catch(x){msg('Error: '+x,1)}};
  $('#bs1').onclick=()=>save(false);$('#bs2').onclick=()=>save(true)}
 const tipoOf=m=>{const x=/^\[([^\]]+)\]\s*(.*)/.exec(m.motivo||'');return x?[x[1],x[2]]:['Otro',m.motivo||'']};
@@ -2841,7 +2844,7 @@ function execs(){const out=[];
  S.forEach(s=>{const f=d10(s.fecha);if(!OKD.test(f)||!s.equipo)return;const inf=svcInfo(s);
   out.push({src:'SV',key:'SV:'+(s.id||s.equipo+f+s.tipo),id:s.id||'',eq:s.equipo,f,text:norm(s.tipo),tipo:s.tipo||'',aire:s.f_aire==='Si',r:inf.r,m:inf.m})});
  return out}
-function matcher(p){const a=norm(p.actividad),k=KIND(p.actividad);
+function matcher(p){const lm=window.igcLlMatch&&window.igcLlMatch(p);if(lm)return lm;const a=norm(p.actividad),k=KIND(p.actividad);
  if(k==='lavado'){const cab=/cabezote|tracto|cabina/.test(a),tra=/trailer|volco|semirremolque/.test(a);return e=>e.src==='OT'&&/lavado/.test(e.text)&&(cab?/cabezote|general/.test(e.text):tra?/trailer|volco|semirremolque|general/.test(e.text):true)}
  if(k==='engrase')return e=>e.src==='OT'&&/engrase/.test(e.text);
  if(k==='valvulina'){const part=/caja|transmision/.test(a)?'caja':/delantero/.test(a)?'delantero':/trasero/.test(a)?'trasero':'';return e=>/valvulina/.test(e.text)&&(!part||e.text.includes(part)||!/caja|transmision|delantero|trasero/.test(e.text))}
@@ -2896,6 +2899,7 @@ function matrixHtml(S,Y,idx){const by=new Map();S.forEach(s=>{(by.get(s.eq)||by.
   h+='<tr class=pg><td colspan=17>'+eqTxt(eq)+' <small style="font-weight:400">'+esc([q.marca,q.linea||q.modelo].filter(Boolean).join(' '))+' · '+T2.ok+' de '+T2.n+' ejecutadas · cumplimiento '+pcTxt(T2.ok+T2.miss?Math.round(T2.ok/(T2.ok+T2.miss)*100):null)+'</small></tr>';
   L.forEach(s=>{const z=sStat(s),i=idx.get(s);h+='<tr><td class=l title="'+esc(s.basis)+'">'+esc(s.act)+(s.pv?' <small>(por validar)</small>':'')+'<td><small>'+(s.unit==='dias'?s.n+' d':fmt(s.n)+' '+s.unit)+'</small>'+MES.map((_,mo)=>{const c=cellInfo(s,mo);return'<td class="cc '+c.c+'" data-s="'+i+'" data-m="'+mo+'">'+c.t}).join('')+'<td>'+z.n+'<td>'+z.ok+'<td><b>'+pcTxt(z.pc)+'</b></tr>'})});
  return h+'</table></div>'}
+window.igcPlanAux={cellInfo,sStat,execs,pairsMap};window.igcExecFor=function(p){const mt=matcher(p);return execs().filter(e=>e.eq===p.equipo&&e.src==='OT'&&mt(e)).sort((a,b)=>a.f.localeCompare(b.f))};
 function cellDialog(s,mo,Y,after){const d=$('#dlg'),t=today(),can=canW();d.className='';
  const oc=s.occ.filter(o=>+o.d.slice(5,7)===mo+1),ex=s.extras.filter(e=>+e.f.slice(5,7)===mo+1),
  ST={ok:'<span class="b g">Ejecutada</span>',miss:'<span class="b r">No ejecutada</span>',pend:'<span class="b y">Por ejecutar (en plazo)</span>',fut:'<span class="b">Programada</span>'},
@@ -3540,7 +3544,7 @@ async function save(){if(TZ.busy)return;if(!canW())return msg('Su rol no permite
    if(old){await call('save','Llantas',{id:old.id,estado:'Bodega',equipo:'',posicion:''});await call('save','MovLlantas',{llanta:old.codigo,fecha:r.fi,origen:r.eq+'/'+r.pos,destino:'Bodega',km:r.km,prof:old.prof_actual,motivo:'[Retiro por reemplazo] se instala '+cod,responsable:U.u})}
    await call('save','Llantas',{codigo:cod,codigo_llanta:String(r.cp||'').trim(),marca:r.marca.trim(),modelo:String(r.modelo||'').trim(),medida:r.medida.trim(),dot:String(r.dot||'').trim(),fecha_compra:inv.fc,proveedor:prov,factura:inv.n,costo:String(r.costo),prof_inicial:String(r.mm),km_inicial:r.eq?String(r.km):'',estado:r.eq?'Instalada':'Bodega',equipo:r.eq||'',posicion:r.eq?r.pos:'',prof_actual:String(r.mm),presion:'',reencauches:'0'});
    await call('save','MovLlantas',{llanta:cod,fecha:inv.fc,origen:'Compra'+(prov?' · '+prov:''),destino:'Bodega',km:'',prof:String(r.mm),motivo:'[Compra nueva] Factura '+inv.n+' (factura electrónica)',responsable:U.u});
-   if(r.eq)await call('save','MovLlantas',{llanta:cod,fecha:r.fi,origen:'Bodega',destino:r.eq+'/'+r.pos,km:String(r.km),prof:String(r.mm),motivo:'[Instalación desde bodega] llanta nueva, factura '+inv.n,responsable:U.u})}
+   if(r.eq){await call('save','MovLlantas',{llanta:cod,fecha:r.fi,origen:'Bodega',destino:r.eq+'/'+r.pos,km:String(r.km),prof:String(r.mm),motivo:'[Instalación desde bodega] llanta nueva, factura '+inv.n,responsable:U.u});try{await window.llAuto('MON',{eq:r.eq,fecha:r.fi,km:r.km,obs:'Instalación de llanta nueva '+cod+' (factura '+inv.n+') en '+r.pos,partes:'Puestos: '+r.pos+' ('+cod+')'});if(old)await window.llAuto('VID',{eq:r.eq,fecha:r.fi,km:r.km,obs:'Renovación: se retira '+old.codigo+' y se instala '+cod})}catch(_){}}}
   if(TZ.cmp){const G=new Map();R.forEach(r=>{const k=r.vi+':'+r.li;(G.get(k)||G.set(k,[]).get(k)).push(r)});
    for(const[k,rs]of G){const inv=TZ.inv[rs[0].vi],l=inv.L[rs[0].li];await call('save','Compras',{fecha:inv.fc,proveedor:inv.p||'',item:('Llanta '+(l.d||'')).slice(0,110)+' · factura '+inv.n,cantidad:String(rs.length),valor:String(r2(rs.reduce((a,x)=>a+(+x.costo||0),0)/rs.length)),iva:'',entrega:inv.fc,garantia:'',factura:inv.n,estado:'Recibida',ot:''})}}
   /* ZIP adjunto: una subida por archivo y un registro en Documentos por vehículo (así aparece en su hoja de vida) */
@@ -3586,6 +3590,271 @@ window.tireInfo=function(code){const r=_ti.apply(this,arguments);try{const l=(D.
 const _tires=window.tires;
 window.tires=async function(){try{await load('Documentos')}catch(e){}return _tires.apply(this,arguments)};
 })();
+
+/* =====================================================================================================
+   IGC v5 · LLANTAS: plan preventivo anual por vehículo y actividad (programado vs ejecutado)
+   - Catálogo de actividades de llantas y ruedas (alineación, balanceo, rotación, presión, labrado, etc.)
+   - Cada registro = orden de trabajo cerrada con la etiqueta [LL:código], enlazada a la fila del Plan del vehículo
+   - Programado vs ejecutado: reutiliza el motor del Plan anual (igcPlanAnual)
+   ===================================================================================================== */
+(()=>{
+const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const OKD=/^\d{4}-\d{2}-\d{2}$/,d10=x=>String(x||'').slice(0,10),dm=s=>OKD.test(d10(s))?fmtD(d10(s)):'—';
+const mny=n=>'$'+Math.round(+n||0).toLocaleString('es-CO');
+const chip=(t,c)=>'<span class="b '+(c||'')+'">'+t+'</span>';
+
+/* ---------- Catálogo de actividades ----------
+   c: código · n: nombre · nR: nombre en tráiler · ap: aplica (T tracto, R tráiler) · u/i: unidad e intervalo inicial (ev = por evento, sin frecuencia fija)
+   md: qué se mide/marca por llanta (psi, mm, pos, life, none) · al: nombre de fila del Plan que se adopta (texto sin tildes)
+   h: texto de registros históricos que cuentan como ejecutados (sin tildes) */
+const LLC=[
+ {c:'ALI',n:'Alineación de dirección',nR:'Alineación de ejes del tráiler',ap:'TR',u:'km',i:30000,md:'none',al:/alineacion/,h:/alineacion/,
+  src:'Protocolo International 9400 (IGC): alineación de ruedas cada 30.000 km. Validar para cada vehículo',
+  ay:'Convergencia, caída y avance. Anote en observaciones los valores medidos antes y después.'},
+ {c:'BAL',n:'Balanceo de ruedas',ap:'T',u:'km',i:30000,md:'pos',al:/balanceo/,h:/balanceo/,
+  src:'Propuesta: se programa junto con la alineación de dirección (30.000 km) y siempre que se monte una llanta. Validar',
+  ay:'Marque las ruedas balanceadas. Es obligatorio tras montar o reparar una llanta, o si hay vibración en el volante.'},
+ {c:'ROT',n:'Rotación de llantas (adelante hacia atrás)',ap:'TR',u:'km',i:12000,md:'pos',al:/^rotacion de llantas/,h:/rotacion de (las )?llantas/,
+  src:'Protocolo de mantenimiento periódico IGC: rotación cada 12.000 km',
+  ay:'Si la hace desde «Taller de rotaciones» el registro se crea solo.'},
+ {c:'MON',n:'Montaje y desmontaje de llantas',ap:'TR',ev:1,md:'pos',al:/montaje y desmontaje|montaje de llanta/,h:/montaje y desmontaje de llanta|montaje de llanta|desmontaje de llanta/,
+  src:'Actividad por evento (sin frecuencia fija)',
+  ay:'Cada vez que se desmonta o monta una llanta (cambio, reparación, instalación nueva).'},
+ {c:'PRE',n:'Revisión de presión e inflado',ap:'TR',u:'dias',i:15,md:'psi',al:/presion e inflado|revision de presion/,h:/calibra|presion de (aire|llantas)|inflado/,
+  src:'Protocolo IGC: diaria por el conductor (alistamiento); control formal con manómetro cada 15 días junto con el engrase. Validar',
+  ay:'Mida en frío con manómetro calibrado, incluida la llanta de repuesto. Escriba la presión de cada llanta en psi.'},
+ {c:'LAB',n:'Inspección del labrado y profundidad de la banda de rodamiento',ap:'TR',u:'dias',i:30,md:'mm',al:/inspeccion de llantas|labrado|profundidad de la banda/,h:/labrado|profundidad de (la )?banda|inspeccion de llantas/,
+  src:'Propuesta mensual (la revisión técnico-mecánica exige mínimo 1,6 mm; esta app alerta antes). Validar',
+  ay:'Mida con calibrador la profundidad en el punto más gastado y escriba los mm: actualiza el semáforo de cada llanta.'},
+ {c:'DES',n:'Inspección de desgaste irregular',ap:'TR',u:'dias',i:30,md:'pos',al:/desgaste irregular/,h:/desgaste irregular/,
+  src:'Propuesta mensual junto con el labrado. Validar',
+  ay:'Hombros, centro, dentado o plumas: marque las llantas con desgaste irregular y describa el patrón (indica alineación, presión o suspensión).'},
+ {c:'PIN',n:'Reparación de pinchazos',ap:'TR',ev:1,md:'pos',tipo:'Correctivo',al:/pinchaz|reparacion de llanta/,h:/parche|pinchaz|ponchad|llanteria|reparacion de llanta/,
+  src:'Actividad por evento (correctiva)',
+  ay:'Marque la llanta reparada e indique el tipo de reparación (parche, mecha, vulcanizado) y la causa del pinchazo.'},
+ {c:'VAL',n:'Revisión de válvulas de llantas',ap:'TR',u:'dias',i:90,md:'pos',al:/valvulas? de (las )?llantas?|valvulas de inflado/,h:/valvulas? de (las )?llantas?|valvula de inflado/,
+  src:'Propuesta trimestral. Validar',
+  ay:'Estado de válvulas, tapones y extensiones; fugas con agua jabonosa.'},
+ {c:'RIN',n:'Inspección de rines y tuercas',ap:'TR',u:'km',i:15000,md:'pos',al:/rines|tuercas de (las )?ruedas?|esparragos y tuercas/,h:/rines?\b|tuercas de (las )?ruedas?|esparragos y tuercas/,
+  src:'Protocolo Semirremolque IGC: ajuste de espárragos y tuercas cada 15.000 km (se extiende a tractocamiones). Validar',
+  ay:'Rines sin grietas ni deformación, espárragos y tuercas completos y con torque. Marque las ruedas revisadas.'},
+ {c:'SUS',n:'Revisión de suspensión y componentes asociados',ap:'TR',u:'km',i:15000,md:'none',al:/revision de la suspension|muelles y grapas|revision de suspension/,h:/revision de (la )?suspension|inspeccion.*suspension/,
+  src:'Protocolo IGC: suspensión (tracto) y muelles y grapas (tráiler). Validar el intervalo',
+  ay:'Muelles, amortiguadores, bujes, balancines, bolsas de aire y anclajes. Una suspensión averiada desgasta las llantas de forma irregular.'},
+ {c:'VID',n:'Control de vida útil y renovación de llantas',ap:'TR',u:'dias',i:180,md:'life',al:/vida util/,h:/vida util|renovacion de llantas|reencauche/,
+  src:'Propuesta semestral: revisar edad (DOT), profundidad, reencauches y decidir cambio o renovación. Validar',
+  ay:'Revise la pestaña «Vida útil y renovación» y decida cambio, reencauche o continuidad.'}
+];
+const LL=c=>LLC.find(x=>x.c===c);
+const apOK=(x,eq)=>x.ap==='TR'||x.ap===(isTr(eq)?'T':'R');
+const nameFor=(x,eq)=>(!isTr(eq)&&x.nR)?x.nR:x.n;
+const codeOfPlan=p=>{const a=nz(p&&p.actividad);const x=LLC.find(y=>y.al.test(a));return x?x.c:null};
+const planRow=(eq,code)=>(D.Plan||[]).find(p=>p.equipo===eq&&p.estado!=='Inactivo'&&codeOfPlan(p)===code);
+const llMissing=()=>{const out=[];eqs().forEach(q=>LLC.forEach(x=>{if(x.ev||!apOK(x,q.codigo)||planRow(q.codigo,x.c))return;
+ out.push({equipo:q.codigo,sistema:'Llantas',actividad:nameFor(x,q.codigo),unidad:x.u,intervalo:String(x.i),ultimo_valor:'',ultima_fecha:'',fuente:x.src,tipo_fuente:'Politica interna',estado:'Pendiente validacion'})}));return out};
+
+/* ---------- Enlace con el motor del Plan anual ---------- */
+window.igcLlMatch=function(p){const code=codeOfPlan(p);if(!code)return null;const cat=LL(code),tag='[ll:'+code.toLowerCase()+']',an=nz(p.actividad);
+ return e=>{if(e.src!=='OT')return false;if(/\[ll:[a-z]{3}\]/.test(e.text))return e.text.includes(tag);return cat.h.test(e.text)||e.text.includes(an)}};
+
+const ACT={'Vencido':['Vencida','r'],'Próximo':['Pendiente','y'],'Al día':['Programada',''],'Sin datos':['Pendiente · sin base','y']};
+const OC={ok:['Ejecutada','g'],miss:['Vencida','r'],pend:['Pendiente','y'],fut:['Programada','']};
+const occChip=st=>chip(OC[st][0],OC[st][1]);
+
+function llSeries(Y){const out=[];window.igcPlanAnual(Y).series.forEach(s=>{const p=(D.Plan||[]).find(x=>x.id===s.planId);if(!p)return;const code=codeOfPlan(p);if(!code)return;out.push({s,p,code,cat:LL(code)})});
+ const ord=eqs().map(e=>e.codigo);out.sort((a,b)=>ord.indexOf(a.s.eq)-ord.indexOf(b.s.eq)||LLC.indexOf(a.cat)-LLC.indexOf(b.cat));return out}
+
+/* historial de ejecuciones de una fila del plan (todo el tiempo) */
+function execList(p){let L=[];try{L=window.igcExecFor(p).map(e=>({...e}))}catch(x){}
+ const ul=d10(p.ultima_fecha);if(OKD.test(ul)&&!L.some(e=>Math.abs(daysBetween(e.f,ul))<=1))L.push({src:'PL',id:'',eq:p.equipo,f:ul});
+ return L.sort((a,b)=>a.f.localeCompare(b.f))}
+const otOf=id=>(D.Ordenes||[]).find(o=>o.id===id);
+function nextOf(p,x){let km='',fe='';if(p.unidad==='km'&&p.ultimo_valor!==''&&p.ultimo_valor!=null&&!isNaN(+p.ultimo_valor))km=+p.ultimo_valor+ +p.intervalo;
+ if(p.unidad==='dias'&&OKD.test(d10(p.ultima_fecha)))fe=addDays(d10(p.ultima_fecha),+p.intervalo);else if(x&&x.f)fe=x.f;return{km,fe}}
+function lastOf(p){const L=execList(p),e=L[L.length-1];if(!e)return{f:'',km:''};const o=e.id&&otOf(e.id);let km=o&&o.km!==''&&o.km!=null?+o.km:'';
+ if(km===''&&p.unidad==='km'&&p.ultimo_valor!==''&&d10(p.ultima_fecha)===e.f)km=+p.ultimo_valor;return{f:e.f,km}}
+const freq=p=>fmt(p.intervalo)+(p.unidad==='dias'?' días':' '+p.unidad);
+
+/* fecha prevista (según el plan anual) a la que corresponde un registro */
+function prevista(eq,code,f){try{const p=planRow(eq,code);if(!p)return null;const S=window.igcPlanAnual(+f.slice(0,4)).series.find(s=>s.planId===p.id);if(!S)return null;
+ const un=S.occ.filter(o=>!o.ex).sort((a,b)=>a.d.localeCompare(b.d));if(!un.length)return null;
+ if(f>=today()){const a=un.find(o=>o.st==='miss'||o.st==='pend')||un.find(o=>o.st==='fut');return a?{d:a.d,st:a.st}:null}
+ let b=null,bd=1e9;un.forEach(o=>{const k=Math.abs(daysBetween(o.d,f));if(k<bd){bd=k;b=o}});return b&&bd<=Math.max(S.tol*2,20)?{d:b.d,st:b.st}:null}catch(e){return null}}
+
+/* ---------- Guardar un registro (vinculado al plan) ---------- */
+async function saveLog(o){const cat=o.cat,eq=o.eq,f=o.f,nm=nameFor(cat,eq);let p=planRow(eq,cat.c);
+ const pr=prevista(eq,cat.c,f),km=o.km===''||o.km==null||isNaN(+o.km)?'':Math.round(+o.km);
+ const ev=!!cat.ev,tipo=o.tipo||(cat.tipo||(ev?'Por evento':'Preventivo'));
+ const x={equipo:eq,componente:'Llantas',novedad_id:'Plan preventivo',fecha:f,fecha_inicio:f,fecha_cierre:f,km:km,prioridad:o.res&&o.res!=='Conforme'?'P3':'P4',estado:'Cerrada',
+  responsable:o.resp||'',taller:o.taller||'',actividades:nm+' [LL:'+cat.c+'] ['+tipo+']',diagnostico:o.obs||nm,
+  causa:'Plan anual de llantas · prevista: '+(pr?fmtD(pr.d)+' ('+({miss:'vencida',pend:'pendiente',fut:'programada'}[pr.st]||'')+')':(ev?'actividad por evento':'sin programación en el plan'))+(o.auto?' · registro automático desde el módulo de Llantas':''),
+  resultado:'Ejecutado: SI'+(o.res?' · '+o.res:''),partes_intervenidas:o.partes||'',validacion_tecnica:o.med||'',
+  costo_repuestos:o.r||'',costo_mano_obra:o.m||'',factura_repuestos:o.fr||'',factura_mantenimiento:o.fm||'',repuestos:o.rep||''};
+ try{window.ensOrd&&window.ensOrd()}catch(e){}
+ const er=window.otVal?window.otVal(x):'';if(er)throw er;
+ await call('save','Ordenes',x);
+ /* recalcula el plan: la última ejecución reinicia el conteo */
+ if(!ev){if(!p){const r={equipo:eq,sistema:'Llantas',actividad:nm,unidad:cat.u,intervalo:String(cat.i),ultimo_valor:cat.u==='km'&&km!==''?String(km):'',ultima_fecha:f,fuente:cat.src,tipo_fuente:'Politica interna',estado:'Pendiente validacion'};await call('save','Plan',r)}
+  else{const cur=d10(p.ultima_fecha);if(!OKD.test(cur)||f>=cur){const u={id:p.id,ultima_fecha:f};if(p.unidad==='km'&&km!=='')u.ultimo_valor=String(km);await call('save','Plan',u)}}}
+ return x}
+
+/* registro automático desde rotaciones, montajes y retiros del módulo */
+window.llAuto=async function(code,o){try{const cat=LL(code);if(!cat||!o||!o.eq)return;
+ await saveLog({cat,eq:o.eq,f:o.fecha||today(),km:o.km,tipo:o.tipo,res:'Conforme',obs:o.obs||'',partes:o.partes||'',auto:1});
+ try{await Promise.all(['Plan','Ordenes'].map(load))}catch(e){}}catch(e){console.error('llAuto',e)}};
+
+/* ---------- Diálogo: registrar actividad ---------- */
+function llDialog(pre,done){pre=pre||{};const d=$('#dlg'),ES=eqs();
+ if(!canW())return msg('Su rol no permite registrar actividades',1);if(!ES.length)return msg('Primero registre los vehículos',1);
+ const eq0=ES.some(e=>e.codigo===pre.eq)?pre.eq:(window.llw&&ES.some(e=>e.codigo===window.llw.e)?window.llw.e:ES[0].codigo);
+ d.className='';d.style.maxWidth='min(880px,96vw)';d.addEventListener('close',()=>{d.style.maxWidth=''},{once:true});
+ d.innerHTML=`<h3>🛞 Registrar actividad de llantas</h3><p class=lgd>Queda como <b>orden de trabajo cerrada</b> vinculada al plan anual del vehículo: se marca como <b>ejecutada</b>, se guarda la fecha prevista frente a la real y se recalcula la próxima fecha o kilometraje.</p>
+ <div class=fg><div><label>Vehículo *</label><select id=lg_e>${ES.map(e=>`<option value="${esc(e.codigo)}" ${e.codigo===eq0?'selected':''}>${esc(eqLbl(e.codigo))}</option>`).join('')}</select></div>
+ <div><label>Actividad *</label><select id=lg_a></select></div><div class=w id=lg_i></div>
+ <div><label>Fecha de ejecución *</label><input id=lg_f type=date max="${today()}" value="${esc(pre.f||today())}"></div>
+ <div><label>Km del vehículo <span id=lg_kq></span></label><input id=lg_k type=number min=0 step=1></div>
+ <div><label>Tipo de intervención</label><select id=lg_t><option>Preventivo</option><option>Correctivo</option><option>Por condición</option><option>Por evento</option></select></div>
+ <div><label>Resultado</label><select id=lg_r><option>Conforme</option><option>Con hallazgos</option><option>Requiere seguimiento</option></select></div>
+ <div class=w id=lg_g></div>
+ <div class=w><label>Hallazgos / observaciones</label><textarea id=lg_o rows=2></textarea></div>
+ <div><label>Responsable</label><input id=lg_p list=dl_prov autocomplete=off></div><div><label>Taller / proveedor</label><input id=lg_w list=dl_prov autocomplete=off></div></div>
+ <div class=bar style="margin-top:10px"><button id=lg_ok>Guardar registro</button><button class=s id=lg_x>Cancelar</button></div>`;
+ if(window.provDL)d.insertAdjacentHTML('beforeend',window.provDL());
+ let W=null;try{if(window.igcCostBlock)W=window.igcCostBlock(d,d.querySelector('.bar'),{})}catch(e){console.error(e)}
+ const g=id=>d.querySelector('#'+id),eqv=()=>g('lg_e').value,cat=()=>LL(g('lg_a').value);
+ const fillActs=(keep)=>{const eq=eqv();g('lg_a').innerHTML=LLC.map(x=>`<option value="${x.c}">${esc(nameFor(x,eq))}${x.ev?' (por evento)':''}</option>`).join('');g('lg_a').value=keep||pre.code||'ALI'};
+ const info=()=>{const eq=eqv(),x=cat(),p=planRow(eq,x.c),f=g('lg_f').value||today();let h='<small>'+esc(x.ay||'')+'</small><br>';
+  if(x.ev)h+='<b>Actividad por evento:</b> no tiene frecuencia fija; queda en el historial del vehículo.';
+  else if(!p)h+=`<div class=wn>Este vehículo aún no tiene esta actividad en el plan. Al guardar se agrega: <b>cada ${fmt(x.i)} ${x.u==='dias'?'días':x.u}</b> (intervalo por validar en «Programas y protocolos → Plan por placa»).</div>`;
+  else{const du=due().find(y=>y.id===p.id),n=nextOf(p,du),l=lastOf(p),a=du&&ACT[du.st],pr=prevista(eq,x.c,f);
+   h+=`<b>Plan:</b> cada ${freq(p)} · <b>Última:</b> ${l.f?dm(l.f)+(l.km!==''?' a '+fmt(l.km)+' km':''):'sin registro'} · <b>Próxima:</b> ${n.km!==''?fmt(n.km)+' km':''}${n.km!==''&&n.fe?' · ':''}${n.fe?dm(n.fe):''}${n.km===''&&!n.fe?'—':''} ${a?chip(a[0],a[1]):''}<br><b>Fecha prevista que cierra este registro:</b> ${pr?dm(pr.d)+' '+occChip(pr.st):'<small>ninguna pendiente en el plan (ejecución adelantada o fuera de ciclo)</small>'}`}
+  g('lg_i').innerHTML='<div class=rd>'+h+'</div>';
+  const needKm=(p&&p.unidad==='km')||(!p&&!x.ev&&x.u==='km');g('lg_kq').textContent=needKm?'*':'';g('lg_k').dataset.req=needKm?'1':''};
+ const grid=()=>{const eq=eqv(),x=cat(),md=x.md,box=g('lg_g');if(md==='none'){box.innerHTML='';return}
+  const ord=allPos(eq),LS=(D.Llantas||[]).filter(l=>l.estado==='Instalada'&&l.equipo===eq).sort((a,b)=>ord.indexOf(a.posicion)-ord.indexOf(b.posicion));
+  if(!LS.length){box.innerHTML='<small>Este vehículo no tiene llantas instaladas registradas (use «Diagrama y retiro» o «Nueva compra»); puede guardar el registro sin detalle por llanta.</small>';return}
+  const mm=md==='mm'||md==='life',ps=md==='psi';
+  box.innerHTML=`<label>${ps?'Presión por llanta (psi)':mm?'Profundidad por llanta (mm)':'Llantas / ruedas intervenidas'}</label><div class=tw><table><tr><th><input type=checkbox id=lg_all title="Marcar todas"><th>Puesto<th>Llanta<th>Código impreso${mm?'<th>mm actual<th>mm medido':''}${ps?'<th>psi anterior<th>psi medido':''}</tr>
+  ${LS.map(l=>`<tr><td><input type=checkbox data-l="${esc(l.id)}"><td>${esc(l.posicion)}<td>${esc(l.codigo)}<td><small>${esc(l.codigo_llanta||'—')}</small>${mm?`<td>${esc(l.prof_actual||'—')}<td><input type=number step=0.1 min=0 data-mm="${esc(l.id)}" style="width:80px">`:''}${ps?`<td>${esc(l.presion||'—')}<td><input type=number step=1 min=0 data-ps="${esc(l.id)}" style="width:80px">`:''}</tr>`).join('')}</table></div>`;
+  g('lg_all').onchange=e=>box.querySelectorAll('[data-l]').forEach(c=>c.checked=e.target.checked);
+  box.oninput=e=>{const i=e.target,id=i.dataset.mm||i.dataset.ps;if(id&&i.value!=='')box.querySelector('[data-l="'+id+'"]').checked=true}};
+ const act=()=>{const x=cat();g('lg_t').value=x.tipo||(x.ev?'Por evento':'Preventivo');info();grid()};
+ fillActs();g('lg_e').onchange=()=>{const k=g('lg_a').value;fillActs(k);act();preKm()};g('lg_a').onchange=act;g('lg_f').onchange=info;
+ const preKm=()=>{const E=estEq(eqv());g('lg_k').value=pre.km!=null&&pre.eq===eqv()?pre.km:(E&&E.km!=null?Math.round(E.km):'')};
+ act();preKm();d.showModal();g('lg_x').onclick=()=>d.close();
+ g('lg_ok').onclick=async()=>{try{const eq=eqv(),x=cat(),f=g('lg_f').value,km=g('lg_k').value;
+  if(!f)return msg('Indique la fecha de ejecución',1);if(f>today())return msg('La fecha no puede ser futura',1);
+  if(g('lg_k').dataset.req&&km==='')return msg('Indique el km del vehículo: con él se calcula el próximo kilometraje de esta actividad',1);
+  const G=W&&window.igcGather?window.igcGather(d,W):{r:0,m:0,B:[],err:''};if(G.err)return msg(G.err,1);
+  const T=window.facPdf&&window.facPdf._t,LS=(D.Llantas||[]).filter(l=>l.estado==='Instalada'&&l.equipo===eq),sel=[],med=[],upd=[];
+  d.querySelectorAll('#lg_g [data-l]').forEach(c=>{const l=LS.find(z=>z.id===c.dataset.l),mI=d.querySelector('[data-mm="'+c.dataset.l+'"]'),pI=d.querySelector('[data-ps="'+c.dataset.l+'"]');
+   if(!l)return;const hasM=mI&&mI.value!=='',hasP=pI&&pI.value!=='';if(!c.checked&&!hasM&&!hasP)return;sel.push(l);
+   if(hasM){med.push(l.posicion+' '+mI.value+' mm');upd.push({id:l.id,prof_actual:mI.value})}if(hasP){med.push(l.posicion+' '+pI.value+' psi');upd.push({id:l.id,presion:pI.value})}});
+  const partes=sel.length?'Puestos: '+sel.map(l=>l.posicion+' ('+l.codigo+')').join(', '):'';
+  await saveLog({cat:x,eq,f,km,tipo:g('lg_t').value,res:g('lg_r').value,obs:g('lg_o').value.trim(),resp:g('lg_p').value.trim(),taller:g('lg_w').value.trim(),partes,
+   med:med.length?'Mediciones: '+med.join(' · '):'',r:G.r||'',m:G.m||'',fr:W?W.WR.get():'',fm:W?W.WM.get():'',rep:T?T.ser('',G.B):''});
+  for(const u of upd)await call('save','Llantas',u);
+  d.close();msg('Actividad registrada y vinculada al plan anual ✔');try{await Promise.all(['Plan','Ordenes','Llantas'].map(load))}catch(e){}done&&done()}catch(e){msg('Error: '+(e&&e.message||e),1)}}}
+window.llDialog=llDialog;
+
+/* ---------- Ficha: programación anual + historial de ejecuciones de un vehículo y una actividad ---------- */
+function llFicha(eq,code,Y,done){const d=$('#dlg'),can=canW(),cat=LL(code),p=planRow(eq,code),cy=+today().slice(0,4);Y=Y||cy;
+ d.className='';d.style.maxWidth='min(1000px,96vw)';d.addEventListener('close',()=>{d.style.maxWidth=''},{once:true});
+ if(!p){d.innerHTML=`<h3>${esc(nameFor(cat,eq))} · ${esc(eqLbl(eq))}</h3><p>Esta actividad no está en el plan de este vehículo.</p><div class=bar>${can?`<button id=fk_r>＋ Registrar ejecución</button>`:''}<button class=s id=fk_x>Cerrar</button></div>`;d.showModal();
+  $('#fk_x').onclick=()=>d.close();if($('#fk_r'))$('#fk_r').onclick=()=>{d.close();llDialog({eq,code},done)};return}
+ const R=llSeries(Y).find(r=>r.p.id===p.id),s=R&&R.s,du=due().find(y=>y.id===p.id),a=du&&ACT[du.st],n=nextOf(p,du),l=lastOf(p),z=s?window.igcPlanAux.sStat(s):{n:0,ok:0,miss:0,pend:0,pc:null},fut=z.n-z.ok-z.miss-z.pend;
+ const occ=s?s.occ.slice().sort((x,y)=>(x.prog||x.d).localeCompare(y.prog||y.d)):[];
+ const regLnk=i=>i.src==='OT'?`<a class=lk data-ot="${esc(i.id)}">OT ${esc(i.id)}</a>`:i.src==='PL'?'Fecha anotada en el plan':'Servicio';
+ const dev=(pg,ej)=>{const k=daysBetween(pg,ej);return k===0?'a tiempo':k>0?k+' d tarde':(-k)+' d antes'};
+ const H=execList(p).slice().reverse();
+ const hrow=e=>{const o=e.id&&otOf(e.id);if(!o)return[dm(e.f),'—','—','—','—','—','—',regLnk(e)];const pv=/prevista: (\d{2}\/\d{2}\/\d{4})/.exec(o.causa||'');
+  return[dm(e.f),o.km!==''&&o.km!=null?fmt(o.km):'—',esc(o.partes_intervenidas||'—'),esc(o.validacion_tecnica||'—'),esc((o.resultado||'').replace(/^Ejecutado: SI\s*·?\s*/,'')||'—'),esc([o.responsable,o.taller].filter(Boolean).join(' · ')||'—'),mny((+o.costo_repuestos||0)+(+o.costo_mano_obra||0)+(+o.costo_externo||0)),regLnk(e)+(pv?`<br><small>prevista ${pv[1]}</small>`:'')]};
+ d.innerHTML=`<h3>${esc(p.actividad)} · ${esc(eqLbl(eq))}</h3><p class=lgd>${esc(p.fuente||'')}${p.estado==='Pendiente validacion'?' · <b>intervalo por validar</b>':''}</p>
+ <div class=cards><div class=card><b>${freq(p)}</b>Frecuencia</div><div class="card g"><b>${l.f?dm(l.f):'—'}</b>Última ejecución${l.km!==''?' · '+fmt(l.km)+' km':''}</div><div class=card><b>${n.km!==''?fmt(n.km)+' km':(n.fe?dm(n.fe):'—')}</b>Próxima${n.km!==''&&n.fe?' · ≈ '+dm(n.fe):''}</div><div class=card><b>${a?chip(a[0],a[1]):'—'}</b>Estado actual${du&&du.det?'<br><small>'+esc(du.det)+'</small>':''}</div></div>
+ <div class=bar><b>Programación anual</b> <select id=fk_y>${[cy-1,cy,cy+1].map(y=>`<option ${y===Y?'selected':''}>${y}</option>`).join('')}</select><small>Programadas ${z.n} · ejecutadas ${z.ok} · vencidas ${z.miss} · pendientes ${z.pend} · por venir ${fut} · cumplimiento ${z.pc==null?'—':z.pc+'%'}</small></div>
+ ${occ.length?TB(['#','Fecha programada','Estado','Ejecutada el','Desvío','Registro',''],occ.map((o,i)=>{const pg=o.ex?(o.prog||''):o.d;return[i+1,pg?dm(pg):'<small>sin fecha prevista (ciclo reiniciado)</small>',occChip(o.st),o.ex?dm(o.ex.f):'—',o.ex&&pg?dev(pg,o.ex.f):'—',o.ex?o.ex.items.map(regLnk).join('<br>'):'—',!o.ex&&o.st!=='fut'&&can?`<button class=s data-reg="${esc(o.d)}">＋ Registrar</button>`:'']})):`<p>Sin programación para ${Y} (registre la última ejecución para generar el calendario).</p>`}
+ ${s&&s.extras.length?'<h4>Ejecutadas fuera de las fechas programadas</h4>'+TB(['Fecha','Registro'],s.extras.map(e=>[dm(e.f),e.items.map(regLnk).join('<br>')])):''}
+ <h4>Historial de ejecuciones (${H.length})</h4>${H.length?TB(['Fecha','Km','Puestos','Mediciones','Resultado','Responsable / taller','Costo','Registro'],H.map(hrow)):'<p>Aún no hay ejecuciones registradas. Use «Registrar ejecución» (puede registrar la última fecha y km realizados para arrancar el conteo).</p>'}
+ <div class=bar style="margin-top:10px">${can?'<button id=fk_r>＋ Registrar ejecución</button><button class=s id=fk_e>Editar programación</button>':''}<button class=s id=fk_x>Cerrar</button></div>`;
+ d.showModal();$('#fk_x').onclick=()=>d.close();$('#fk_y').onchange=e=>llFicha(eq,code,+e.target.value,done);
+ if($('#fk_r'))$('#fk_r').onclick=()=>{d.close();llDialog({eq,code},done)};if($('#fk_e'))$('#fk_e').onclick=()=>{d.close();edit('Plan',p,true)};
+ d.onclick=e=>{const o=e.target.closest('[data-ot]'),r=e.target.closest('[data-reg]');if(o){const x=otOf(o.dataset.ot);if(x){d.close();edit('Ordenes',x,can)}}
+  else if(r){d.close();llDialog({eq,code,f:r.dataset.reg>today()?today():r.dataset.reg},done)}}}
+window.llFicha=llFicha;
+
+/* ---------- Pestaña: Plan y cumplimiento ---------- */
+window.llPlan=async function(b){await Promise.all(['Tractocamiones','Traileres','Plan','Uso','Ordenes','Acoplamientos','Servicios','Llantas','Preop'].map(load));
+ const cy=+today().slice(0,4),W=window.llw=window.llw||{y:cy,e:'',st:''},ES=eqs().map(e=>e.codigo);if(W.e&&!ES.includes(W.e))W.e='';
+ const can=canW(),miss=llMissing(),DU=Object.fromEntries(due().map(x=>[x.id,x]));
+ const ALL=llSeries(W.y),SR=ALL.filter(r=>!W.e||r.s.eq===W.e).filter(r=>{if(!W.st)return true;const x=DU[r.p.id];return x&&ACT[x.st]&&ACT[x.st][0].split(' ')[0]===W.st});
+ const tot=SR.reduce((a,r)=>{const z=window.igcPlanAux.sStat(r.s);a.n+=z.n;a.ok+=z.ok;a.miss+=z.miss;a.pend+=z.pend;return a},{n:0,ok:0,miss:0,pend:0}),fut=tot.n-tot.ok-tot.miss-tot.pend;
+ const by=new Map();SR.forEach(r=>(by.get(r.s.eq)||by.set(r.s.eq,[]).get(r.s.eq)).push(r));
+ let rows='';by.forEach((L,eq)=>{const q=eqs().find(x=>x.codigo===eq)||{},T2=L.reduce((a,r)=>{const z=window.igcPlanAux.sStat(r.s);a.n+=z.n;a.ok+=z.ok;a.miss+=z.miss;return a},{n:0,ok:0,miss:0});
+  rows+=`<tr class=pg><td colspan=10>${esc(eqLbl(eq))} <small style="font-weight:400">${T2.ok} de ${T2.n} ejecutadas · ${T2.miss} vencidas · cumplimiento ${T2.ok+T2.miss?Math.round(T2.ok/(T2.ok+T2.miss)*100)+'%':'—'}</small></tr>`;
+  L.forEach(r=>{const i=SR.indexOf(r),x=DU[r.p.id],a=x&&ACT[x.st],n=nextOf(r.p,x),l=lastOf(r.p),z=window.igcPlanAux.sStat(r.s);
+   rows+=`<tr><td style="padding-left:18px"><a class=lk data-fi="${i}" title="${esc(r.p.fuente||'')}">${esc(r.p.actividad)}</a>${r.p.estado==='Pendiente validacion'?' <small>(por validar)</small>':''}<td>${freq(r.p)}<td>${l.f?dm(l.f)+(l.km!==''?'<br><small>'+fmt(l.km)+' km</small>':''):'<small>sin registro</small>'}<td>${n.km!==''?fmt(n.km)+' km':''}${n.km!==''&&n.fe?'<br>':''}${n.fe?'<small>'+(n.km!==''?'≈ ':'')+dm(n.fe)+'</small>':''}${n.km===''&&!n.fe?'—':''}<td>${a?chip(a[0],a[1]):'—'}<td>${z.n}<td>${z.ok}<td>${z.miss}<td><b>${z.pc==null?'—':z.pc+'%'}</b><td style="white-space:nowrap"><button class=s data-fi="${i}">Ver</button>${can?` <button data-rg="${esc(r.s.eq)}|${r.code}">＋ Registrar</button>`:''}</tr>`})});
+ /* actividades por evento */
+ const EVN=LLC.filter(x=>x.ev),lg=llLogs(),evRows=[];ES.filter(e=>!W.e||e===W.e).forEach(eq=>EVN.forEach(x=>{const L=lg.filter(g=>g.o.equipo===eq&&g.cat.c===x.c),Ly=L.filter(g=>g.f.slice(0,4)==='' +W.y);evRows.push([esc(eqLbl(eq)),esc(nameFor(x,eq)),Ly.length,L.length?dm(L[0].f):'<small>sin registro</small>',can?`<button data-rg="${esc(eq)}|${x.c}">＋ Registrar</button>`:''])}));
+ b.innerHTML=`<div class="wn" style="background:#eef6fb;border-color:#002e42"><b>Cómo funciona:</b> cada actividad de llantas es una fila del <b>plan preventivo anual</b> del vehículo (misma lista de «Programas y protocolos → Plan por placa»). Al <b>registrar una actividad</b> se crea una orden de trabajo cerrada vinculada a esa fila: se marca como <b>ejecutada</b>, se guarda la <b>fecha prevista vs. la real</b> y se recalcula la <b>próxima fecha o kilometraje</b>. Las rotaciones, montajes y retiros hechos en este módulo se registran solos.</div>
+ ${miss.length&&can?`<div class=wn><b>${miss.length} actividades de llantas aún no están en el plan</b> de los vehículos (alineación, balanceo, presión, labrado, válvulas, rines y tuercas, suspensión, vida útil, etc.). <button id=ll_seed>⬇ Cargar al plan</button> <small>Los intervalos son propuestas «por validar»: ajústelos en Plan por placa.</small></div>`:''}
+ <div class=bar>Año <select id=ll_y>${[cy-1,cy,cy+1].map(y=>`<option ${y===W.y?'selected':''}>${y}</option>`).join('')}</select><select id=ll_e><option value="">Todos los vehículos</option>${ES.map(c=>`<option value="${esc(c)}" ${c===W.e?'selected':''}>${esc(eqLbl(c))}</option>`).join('')}</select><select id=ll_s><option value="">Todos los estados</option>${['Vencida','Pendiente','Programada'].map(s=>`<option ${s===W.st?'selected':''}>${s}</option>`).join('')}</select>${can?'<button id=ll_new>＋ Registrar actividad</button>':''}<button class=s id=ll_csv>Exportar CSV</button></div>
+ <div class=cards><div class=card><b>${tot.n}</b>Programadas ${W.y}</div><div class="card g"><b>${tot.ok}</b>Ejecutadas</div><div class="card y"><b>${tot.pend}</b>Pendientes (en plazo)</div><div class=card><b>${fut}</b>Programadas por venir</div><div class="card r"><b>${tot.miss}</b>Vencidas (no ejecutadas)</div><div class=card><b>${tot.ok+tot.miss?Math.round(tot.ok/(tot.ok+tot.miss)*100)+'%':'—'}</b>Cumplimiento a hoy</div></div>
+ ${SR.length?`<div class=tw><table class=llg><tr><th>Actividad<th>Cada<th>Última ejecución<th>Próxima (km / fecha)<th>Estado actual<th>Prog.<th>Ejec.<th>Venc.<th>Cumpl.<th></tr>${rows}</table></div>
+ <details><summary><b>Calendario mensual: programado vs ejecutado</b></summary><div class=pal><span><i style="background:#d9f2db"></i>Ejecutada</span><span><i style="background:#ffe0b2"></i>Parcial</span><span><i style="background:#fdd"></i>Vencida</span><span><i style="background:#fff0c2"></i>Pendiente</span><span><i style="background:#e3f0fb"></i>Programada</span><span>Cada celda = ejecutadas/programadas del mes · clic para ver el detalle</span></div>
+ <div class=tw><table class=pa><tr><th class=l>Vehículo · actividad<th>Cada${MES.map(m=>'<th>'+m).join('')}</tr>${SR.map((r,i)=>`<tr><td class=l>${esc(r.s.eq)} · ${esc(r.cat.n.length>34?r.cat.c+' · '+r.cat.n.slice(0,30)+'…':r.cat.n)}<td><small>${freq(r.p)}</small>${MES.map((_,mo)=>{const c=window.igcPlanAux.cellInfo(r.s,mo);return`<td class="cc ${c.c}" data-fi="${i}">${c.t}`}).join('')}</tr>`).join('')}</table></div></details>`
+  :'<p>No hay actividades de llantas programadas con estos filtros. Use «Cargar al plan» o registre una actividad.</p>'}
+ <h4>Actividades por evento (sin frecuencia fija)</h4>${TB(['Vehículo','Actividad','Ejecuciones '+W.y,'Última','',],evRows)}
+ <p><small>Estados: <b>Ejecutada</b> (hay una OT cerrada de la actividad dentro de la tolerancia de la fecha prevista) · <b>Pendiente</b> (ya toca, en plazo) · <b>Programada</b> (fecha futura) · <b>Vencida</b> (se pasó la tolerancia sin ejecutar). Una actividad sin última fecha/km aparece «Pendiente · sin base»: registre su última ejecución para arrancar el conteo.</small></p>`;
+ const re=()=>llPlan(b);
+ $('#ll_y').onchange=e=>{W.y=+e.target.value;re()};$('#ll_e').onchange=e=>{W.e=e.target.value;re()};$('#ll_s').onchange=e=>{W.st=e.target.value;re()};
+ if($('#ll_new'))$('#ll_new').onclick=()=>llDialog({eq:W.e},re);
+ if($('#ll_seed'))$('#ll_seed').onclick=async()=>{if(!confirm('Se agregarán '+miss.length+' actividades de llantas al plan de los vehículos (las que ya existan, como alineación o rotación, se respetan). Los intervalos quedan «por validar» y podrá editarlos en Plan por placa. ¿Continuar?'))return;
+  let k=0;for(const r of miss){try{await call('save','Plan',r);k++;if(k%8===0)msg('Cargando al plan… '+k+' de '+miss.length)}catch(x){return msg('Error al cargar: '+(x&&x.message||x),1)}}
+  msg(k+' actividades agregadas al plan. No cierre la página hasta que termine de guardar.');try{await load('Plan')}catch(e){}re()};
+ $('#ll_csv').onclick=()=>csv('llantas_plan_'+W.y,['vehiculo','actividad','frecuencia','ultima_fecha','ultimo_km','proximo_km','proxima_fecha','estado','programadas','ejecutadas','vencidas','cumplimiento'],
+  SR.map(r=>{const x=DU[r.p.id],a=x&&ACT[x.st],n=nextOf(r.p,x),l=lastOf(r.p),z=window.igcPlanAux.sStat(r.s);return{vehiculo:r.s.eq,actividad:r.p.actividad,frecuencia:freq(r.p),ultima_fecha:l.f,ultimo_km:l.km,proximo_km:n.km,proxima_fecha:n.fe,estado:a?a[0]:'',programadas:z.n,ejecutadas:z.ok,vencidas:z.miss,cumplimiento:z.pc==null?'':z.pc+'%'}}));
+ b.onclick=e=>{const f=e.target.closest('[data-fi]'),r=e.target.closest('[data-rg]');if(f){const q=SR[+f.dataset.fi];if(q)llFicha(q.s.eq,q.code,W.y,re)}else if(r){const[eq,c]=r.dataset.rg.split('|');llDialog({eq,code:c},re)}}};
+
+/* ---------- Pestaña: Registro de actividades (historial) ---------- */
+function llLogs(){const out=[];(D.Ordenes||[]).filter(o=>o.estado==='Cerrada'&&o.equipo).forEach(o=>{const t=nz([o.actividades,o.diagnostico,o.componente].join(' ')),m=/\[ll:([a-z]{3})\]/.exec(nz(o.actividades));
+ let cat=m&&LLC.find(x=>x.c.toLowerCase()===m[1]);if(!cat&&/llanta/.test(nz(o.componente)))cat=LLC.find(x=>x.h.test(t));if(cat)out.push({o,cat,f:d10(o.fecha_cierre)||d10(o.fecha)})});return out.sort((a,b)=>b.f.localeCompare(a.f))}
+window.llReg=async function(b){await Promise.all(['Tractocamiones','Traileres','Plan','Ordenes'].map(load));const W=window.llr=window.llr||{y:'',e:'',a:''},ES=eqs().map(e=>e.codigo),can=canW(),all=llLogs();
+ const ys=[...new Set(all.map(g=>g.f.slice(0,4)))].sort().reverse();
+ const L=all.filter(g=>(!W.y||g.f.slice(0,4)===W.y)&&(!W.e||g.o.equipo===W.e)&&(!W.a||g.cat.c===W.a));
+ const row=g=>{const o=g.o,pv=/prevista: (\d{2}\/\d{2}\/\d{4})(?: \(([^)]+)\))?/.exec(o.causa||'');return[dm(g.f),esc(o.equipo),`<a class=lk data-o="${esc(o.id)}">${esc(nameFor(g.cat,o.equipo))}</a>`,o.km!==''&&o.km!=null?fmt(o.km):'—',pv?pv[1]:'<small>—</small>',esc(o.partes_intervenidas||'—'),esc(o.validacion_tecnica||'—'),esc((o.resultado||'').replace(/^Ejecutado: SI\s*·?\s*/,'')||'—'),esc([o.responsable,o.taller].filter(Boolean).join(' · ')||'—'),mny((+o.costo_repuestos||0)+(+o.costo_mano_obra||0)+(+o.costo_externo||0))]};
+ b.innerHTML=`<p>Historial de todas las actividades de llantas ejecutadas (órdenes cerradas con etiqueta de llantas y los registros históricos reconocidos por su texto). La columna <b>Prevista</b> es la fecha del plan anual a la que quedó vinculado el registro.</p>
+ <div class=bar><select id=lr_y><option value="">Todos los años</option>${ys.map(y=>`<option ${y===W.y?'selected':''}>${y}</option>`).join('')}</select><select id=lr_e><option value="">Todos los vehículos</option>${ES.map(c=>`<option value="${esc(c)}" ${c===W.e?'selected':''}>${esc(eqLbl(c))}</option>`).join('')}</select><select id=lr_a><option value="">Todas las actividades</option>${LLC.map(x=>`<option value="${x.c}" ${x.c===W.a?'selected':''}>${esc(x.n)}</option>`).join('')}</select>${can?'<button id=lr_n>＋ Registrar actividad</button>':''}<button class=s id=lr_c>Exportar CSV</button></div>
+ ${L.length?TB(['Fecha','Vehículo','Actividad','Km','Prevista','Puestos','Mediciones','Resultado','Responsable / taller','Costo'],L.map(row)):'<p>Sin registros con estos filtros.</p>'}`;
+ const re=()=>llReg(b);$('#lr_y').onchange=e=>{W.y=e.target.value;re()};$('#lr_e').onchange=e=>{W.e=e.target.value;re()};$('#lr_a').onchange=e=>{W.a=e.target.value;re()};
+ if($('#lr_n'))$('#lr_n').onclick=()=>llDialog({eq:W.e,code:W.a||''},re);
+ $('#lr_c').onclick=()=>csv('llantas_registros',['fecha','vehiculo','actividad','km','prevista','puestos','mediciones','resultado','responsable','taller','costo'],L.map(g=>{const o=g.o,pv=/prevista: (\d{2}\/\d{2}\/\d{4})/.exec(o.causa||'');return{fecha:g.f,vehiculo:o.equipo,actividad:nameFor(g.cat,o.equipo),km:o.km,prevista:pv?pv[1]:'',puestos:o.partes_intervenidas,mediciones:o.validacion_tecnica,resultado:o.resultado,responsable:o.responsable,taller:o.taller,costo:(+o.costo_repuestos||0)+(+o.costo_mano_obra||0)+(+o.costo_externo||0)}}));
+ b.onclick=e=>{const a=e.target.closest('[data-o]');if(a){const o=otOf(a.dataset.o);if(o)edit('Ordenes',o,can)}}};
+
+/* ---------- Pestaña: Vida útil y renovación ---------- */
+const LLV=window.LLV=window.LLV||{edadA:5,edadR:10};
+function dotDate(l){const s=String(l.dot||'').trim();let w=0,y=0,m=/(\d{1,2})\s*[\/\-]\s*(20\d{2})\s*$/.exec(s);
+ if(m){w=+m[1];y=+m[2]}else{m=/(\d{2})\s*[\/\-\.]?\s*(\d{2})\s*$/.exec(s);if(m){w=+m[1];y=2000+ +m[2]}}
+ if(w>=1&&w<=53&&y>=2000&&y<=2100)return{d:new Date(Date.UTC(y,0,1+(w-1)*7)).toISOString().slice(0,10),src:'DOT'};
+ const f=d10(l.fecha_compra);return OKD.test(f)?{d:f,src:'compra'}:null}
+window.llVida=async function(b){await Promise.all(['Tractocamiones','Traileres','Llantas','MovLlantas','Uso','Plan','Ordenes'].map(load));const can=canW(),t=today(),W=window.llv=window.llv||{e:''},ES=eqs().map(e=>e.codigo);
+ const R=(D.Llantas||[]).filter(l=>l.estado!=='Baja'&&(!W.e||l.equipo===W.e)).map(l=>{const dd=dotDate(l),age=dd?daysBetween(dd.d,t)/365.25:null,lv=l.estado==='Instalada'?lvlT(l):(()=>{const p=parseFloat(l.prof_actual);return isNaN(p)?0:p<=TH.otr[0]?1:p<=TH.otr[1]?3:4})();
+  let km=null;try{km=tireStats(l).km}catch(e){}const why=[];let nv=0;
+  if(lv===1){nv=2;why.push('profundidad en límite de cambio')}else if(lv===3){nv=1;why.push('profundidad en atención')}
+  if(age!=null&&age>=LLV.edadR){nv=2;why.push('edad ≥ '+LLV.edadR+' años')}else if(age!=null&&age>=LLV.edadA){nv=Math.max(nv,1);why.push('edad ≥ '+LLV.edadA+' años')}
+  if(lv===0)why.push('sin profundidad registrada');if(!dd)why.push('sin DOT ni fecha de compra');
+  return{l,dd,age,lv,km,nv,why}}).sort((a,b)=>b.nv-a.nv||(b.age||0)-(a.age||0));
+ const cn=n=>R.filter(r=>r.nv===n).length;
+ b.innerHTML=`<p>Control de <b>vida útil y renovación</b>: edad de cada llanta (por el DOT; si falta, por la fecha de compra), kilómetros acumulados, profundidad de banda y reencauches. Criterios iniciales ajustables: atención desde <b>${LLV.edadA} años</b>, renovar desde <b>${LLV.edadR} años</b> o al llegar a la profundidad mínima (rojo ≤ ${TH.otr[0]} mm; direccional ≤ ${TH.dir[0]} mm). Confirme los criterios con su proveedor de llantas.</p>
+ <div class=bar><select id=lv_e><option value="">Todos los vehículos</option>${ES.map(c=>`<option value="${esc(c)}" ${c===W.e?'selected':''}>${esc(eqLbl(c))}</option>`).join('')}</select>${can?'<button id=lv_n>＋ Registrar control de vida útil</button>':''}</div>
+ <div class=cards><div class=card><b>${R.length}</b>Llantas en control</div><div class="card r"><b>${cn(2)}</b>Para renovar</div><div class="card y"><b>${cn(1)}</b>En atención</div><div class=card><b>${R.filter(r=>r.lv===0).length}</b>Sin profundidad registrada</div><div class=card><b>${R.filter(r=>!r.dd).length}</b>Sin DOT ni fecha de compra</div></div>
+ ${R.length?TB(['Llanta','Marca / medida','Ubicación','Edad','Km acumulados','Profundidad','Reencauches','Estado de vida','Motivo',''],R.map(r=>{const l=r.l,c=r.nv===2?['Renovar','r']:r.nv===1?['Atención','y']:['Normal','g'];return[`<a class=lk data-c="${esc(l.codigo)}">${esc(l.codigo)}</a>`,esc([l.marca,l.medida].filter(Boolean).join(' ')),l.estado==='Instalada'?esc(l.equipo+' / '+l.posicion):esc(l.estado),r.age==null?'—':r.age.toFixed(1)+' años <small>('+r.dd.src+')</small>',r.km==null?'—':fmt(r.km),l.prof_actual===''||l.prof_actual==null?'—':esc(l.prof_actual)+' mm'+(l.prof_inicial?' <small>de '+esc(l.prof_inicial)+'</small>':''),esc(l.reencauches||0),chip(c[0],c[1]),`<small>${esc(r.why.join(' · ')||'—')}</small>`,r.nv&&can?`<button class=s data-vr="${esc(l.equipo||'')}">Registrar control</button>`:''] })):'<p>No hay llantas registradas con estos filtros.</p>'}
+ <p><small>Cuando decida cambiar o reencauchar una llanta, retírela en «Diagrama y retiro» (destino Reencauche o Baja): el sistema registra solo el control de vida útil en el plan del vehículo.</small></p>`;
+ const re=()=>llVida(b);$('#lv_e').onchange=e=>{W.e=e.target.value;re()};if($('#lv_n'))$('#lv_n').onclick=()=>llDialog({eq:W.e,code:'VID'},re);
+ b.onclick=e=>{const c=e.target.closest('[data-c]'),v=e.target.closest('[data-vr]');if(c)tireInfo(c.dataset.c);else if(v)llDialog({eq:v.dataset.vr||W.e,code:'VID'},re)}};
+
+document.head.insertAdjacentHTML('beforeend','<style>.llg td,.llg th{vertical-align:middle}.llg tr.pg td{background:#eef6fb;font-weight:700}.llg small{color:#5a6670}</style>');
+})();
+
 </script>
 
 </body></html>
