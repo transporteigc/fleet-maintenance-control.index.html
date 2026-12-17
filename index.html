@@ -1138,7 +1138,7 @@ async function escIA(files,cf){
  content.push({type:'text',text:'Eres técnico en motores diésel de tractocamión. Lee la foto o informe del escáner y responde solo con JSON: {"motor":"","ecm":"","fecha_lectura":"AAAA-MM-DD","horas_motor":"","puede_operar":"Si|No","resumen":"","codigos":[{"codigo":"","conteo":"","lampara":"","descripcion":"","parte":"parte del vehículo","revisar":"pasos concretos","prioridad":"P1|P2|P3|P4"}]}. No inventes códigos: transcribe solo los legibles y di en resumen lo que no se lea o sea dudoso. Indica si están activos o inactivos.'});
  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cf.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:cf.model,max_tokens:4000,messages:[{role:'user',content}]})});
  const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||'error '+r.status);
- const o=parseJ((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));if(!o||!Array.isArray(o.codigos)||!o.codigos.length)throw new Error('no se identificaron códigos de falla; tome la foto más cerca y sin reflejos');return o}
+ const o=window.escAI.parseJ((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));if(!o||!Array.isArray(o.codigos)||!o.codigos.length)throw new Error('no se identificaron códigos de falla; tome la foto más cerca y sin reflejos');return o}
 async function escTab(b){
  await load('Novedades');
  const hist=(D.Novedades||[]).filter(n=>n.tipo===ESC_T).sort((x,y)=>String(y.fecha).localeCompare(String(x.fecha)));
@@ -1152,8 +1152,8 @@ async function escTab(b){
    const p=C[0].prioridad||'P2';ev.target.disabled=true;
    try{await call('save','Novedades',{fecha:o.fecha_lectura||today(),tracto:eq,trailer:'',componente:'Motor',tipo:ESC_T,descripcion:C.map(c=>`${c.prioridad} · Código ${c.codigo}: ${c.descripcion} (conteo ${c.conteo}). Revisar ${c.parte}: ${c.revisar}`).join('\n'),riesgo:p==='P1'?'Alto':'Medio',puede_operar:o.puede_operar==='No'?'No':'Si',prioridad:p,estado:'Nueva',origen:ESC_T});
     msg('Lectura registrada en Novedades: ya puede crear la orden de trabajo');await escTab(b)}catch(e){ev.target.disabled=false;msg('Error: '+(e&&e.message||e),1)}}};
- $b('#ek').onclick=cfgDlg;$b('#ex').onclick=()=>ver(ESC_EJ);
- $b('#eg').onclick=async ev=>{const f=[...$b('#ef').files],cf=cfgGet();if(!f.length)return msg('Seleccione la foto o el informe',1);if(!cf.key){msg('Primero conecte la IA con su llave de API',1);return cfgDlg()}
+ $b('#ek').onclick=()=>window.escAI.cfgDlg();$b('#ex').onclick=()=>ver(ESC_EJ);
+ $b('#eg').onclick=async ev=>{const f=[...$b('#ef').files],cf=window.escAI.cfgGet();if(!f.length)return msg('Seleccione la foto o el informe',1);if(!cf.key){msg('Primero conecte la IA con su llave de API',1);return window.escAI.cfgDlg()}
   ev.target.disabled=true;out.innerHTML='<p>Leyendo el archivo…</p>';try{ver(await escIA(f,cf))}catch(e){out.innerHTML='<p class=bad>No se pudo leer: '+esc(e.message||e)+'</p>'}ev.target.disabled=false}}
 
 async function inspPage(m,tab){await Promise.all(['Tractocamiones','Traileres','Inspecciones','Novedades'].map(load));tab=tab||window.itab||'pre';window.itab=tab;
@@ -1740,6 +1740,7 @@ window.iaCfgDlg=cfgDlg;
 const _cfg=window.cfg;
 window.cfg=function(m){const o=_cfg.apply(this,arguments);try{const b=m.querySelector('.bar');if(b&&typeof canW==='function'&&canW()){const x=document.createElement('button');x.className='s';x.textContent='🤖 Configurar IA de diagnóstico';x.onclick=cfgDlg;b.appendChild(x)}}catch(e){}return o};
 window.IA={motor,invBuscar,normIA,parseJ,KB,nz};
+window.escAI={cfgGet,cfgDlg,parseJ};
 })();
 </script>
 <script>
