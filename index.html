@@ -364,20 +364,38 @@ function diag(c){const L=id=>D.Llantas.find(x=>x.id===id);
  return `<div class=eqb><div class=eqt>${esc(c)} · ${isTr(c)?'Tractocamión':'Tráiler'}</div>`+axes(c).map(a=>{const n=a.pos.length,h=n/2;return `<div class=ax><b>${a.ax}</b>${a.pos.slice(0,h).map(box).join('')}<span style="width:30px;border-top:3px solid #455"></span>${a.pos.slice(h).map(box).join('')}</div>`}).join('')+`<div class=ax><b>Repuesto</b>${box('Repuesto-1')}</div></div>`}
 const legend=()=>`<p class=lgd><span class="t-s ok"></span> Buena · <span class="t-s w"></span> Atención (≤ ${TH.otr[1]} mm; direccional ≤ ${TH.dir[1]}) · <span class="t-s x"></span> Cambiar (≤ ${TH.otr[0]} mm; direccional ≤ ${TH.dir[0]}) · sin color: sin profundidad registrada. En cada llanta: código interno (negrita) y, en el recuadro, el <b>código impreso en la llanta</b>. Umbrales iniciales ajustables (referencia RTM 1,6 mm).</p>`;
 async function tires(m,tab){RS=null;await Promise.all(['Tractocamiones','Traileres','Llantas','MovLlantas','Plan','Compras'].map(load));tab=tab||window.ltab||'plan';window.ltab=tab;
- const TS=[['plan','Plan y cumplimiento'],['reg','Registro de actividades'],['rot','Taller de rotaciones'],['diag','Diagrama y retiro'],['compra','Nueva compra'],['hist','Historial de movimientos'],['rend','Rendimiento por km'],['vida','Vida útil y renovación'],['inv','Inventario de llantas']];
+ const TS=[['plan','Plan y cumplimiento'],['reg','Registro de actividades'],['rot','Taller de rotaciones'],['diag','Diagrama y retiro'],['compra','Nueva compra'],['hist','Historial de movimientos'],['rend','Rendimiento por km'],['vida','Vida útil y renovación'],['inv','Inventario de llantas'],['bajas','Llantas dadas de baja']];
  m.innerHTML=`<h3>Llantas</h3><div class=bar id=ltb>${TS.map(t=>`<button class="${t[0]===tab?'':'s'}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div id=lb></div>`;
  $('#ltb').onclick=e=>{if(e.target.dataset.t){if(tab==='rot')RS=null;tires(m,e.target.dataset.t)}};const b=$('#lb');
  if(!eqs().length){b.innerHTML='<p>Primero registre tractocamiones y tráileres (Configuración → Importar datos, o Flota).</p>';return}
- if(tab==='plan')await window.llPlan(b);else if(tab==='reg')await window.llReg(b);else if(tab==='vida')await window.llVida(b);else if(tab==='rot')rotView(b);else if(tab==='diag')diagView(b);else if(tab==='compra')buyView(b);else if(tab==='hist')histView(b);else if(tab==='rend')await rendView(b);else await list('Llantas',b)}
+ if(tab==='plan')await window.llPlan(b);else if(tab==='reg')await window.llReg(b);else if(tab==='vida')await window.llVida(b);else if(tab==='rot')rotView(b);else if(tab==='diag')diagView(b);else if(tab==='compra')buyView(b);else if(tab==='bajas')bajasView(b);else if(tab==='hist')histView(b);else if(tab==='rend')await rendView(b);else await list('Llantas',b)}
+function bajasView(b){
+ const puede=U.rol==='Administrador'||['Mantenimiento','Mecanico'].includes(U.rol);
+ const mov=c=>D.MovLlantas.filter(m=>m.llanta===c&&m.destino==='Baja').sort((a,z)=>String(a.fecha||'').localeCompare(String(z.fecha||''))).pop();
+ const filas=()=>D.Llantas.filter(l=>l.estado==='Baja').map(l=>{const m=mov(l.codigo)||{};return{id:l.id,mid:m.id||'',codigo:l.codigo,codigo_llanta:l.codigo_llanta||'',marca:l.marca||'',medida:l.medida||'',fecha_baja:String(m.fecha||'').slice(0,10),origen:m.origen||'',km:m.km||'',mm:m.prof||l.prof_actual||'',motivo:String(m.motivo||'').replace(/^\[[^\]]*\]\s*/,''),responsable:m.responsable||'',costo:l.costo||''}}).sort((a,z)=>z.fecha_baja.localeCompare(a.fecha_baja));
+ const otras=D.Llantas.filter(l=>['Bodega','Taller','Reencauche'].includes(l.estado));
+ b.innerHTML=`<p>Aquí solo aparecen las llantas <b>dadas de baja</b>; no incluye las de bodega, taller ni reencauche.</p>
+ ${puede&&otras.length?`<details><summary><b>Dar de baja una llanta que está en bodega, taller o reencauche</b></summary><div class=fg><div><label>Llanta</label><select id=bj_l>${otras.map(l=>`<option value="${l.id}">${esc(l.codigo)} · ${esc(l.marca)} ${esc(l.medida)} (${esc(l.estado)})</option>`).join('')}</select></div><div><label>Fecha de la baja</label><input type=date id=bj_f value="${today()}" max="${today()}"></div><div class=w><label>Motivo (explotada, desgaste, daño…)</label><input id=bj_m></div></div><div class=bar><button id=bj_ok>Dar de baja</button></div></details>`:''}
+ <div class=bar><label>Desde <input type=date id=bj_d></label><label>Hasta <input type=date id=bj_h></label><input id=bj_q placeholder="Buscar llanta, equipo, motivo…"><button class=s id=bj_x>Exportar CSV</button></div><div id=bj_t></div>`;
+ const ver=()=>{const d=$('#bj_d').value,h=$('#bj_h').value,q=$('#bj_q').value.toLowerCase();return filas().filter(r=>(!d||r.fecha_baja>=d)&&(!h||r.fecha_baja&&r.fecha_baja<=h)&&(!q||Object.values(r).join(' ').toLowerCase().includes(q)))};
+ const draw=()=>{const R=ver();$('#bj_t').innerHTML=`<p><b>${R.length}</b> llanta(s) dada(s) de baja</p>`+(R.length?TB(['Fecha de baja','Llanta','Código impreso','Marca / medida','Retirada de','km','mm','Motivo','Responsable'],R.map(r=>[puede?`<input type=date data-id="${esc(r.id)}" value="${esc(r.fecha_baja)}" max="${today()}">`:esc(r.fecha_baja||'sin fecha'),`<a class=lk data-c="${esc(r.codigo)}">${esc(r.codigo)}</a>`,esc(r.codigo_llanta),esc(r.marca+' '+r.medida),esc(r.origen),esc(r.km),esc(r.mm),esc(r.motivo),esc(r.responsable)])):'')};
+ draw();['bj_d','bj_h','bj_q'].forEach(i=>$('#'+i).oninput=draw);
+ $('#bj_x').onclick=()=>csv('llantas_de_baja',['fecha_baja','codigo','codigo_llanta','marca','medida','origen','km','mm','motivo','responsable','costo'],ver());
+ $('#bj_t').onclick=e=>{const c=e.target.dataset.c;if(c)tireInfo(c)};
+ const volver=async t=>{await Promise.all(['Llantas','MovLlantas'].map(load));msg(t);tires($('#main'),'bajas')};
+ $('#bj_t').onchange=async e=>{const i=e.target,r=filas().find(x=>x.id===i.dataset.id);if(!r||!i.value)return;if(i.value>today())return msg('La fecha no puede ser futura',1);
+  try{await call('save','MovLlantas',r.mid?{id:r.mid,fecha:i.value}:{llanta:r.codigo,fecha:i.value,origen:'Sin registro',destino:'Baja',km:'',prof:r.mm,motivo:'[Retiro → Baja] Fecha registrada después',responsable:U.u});await volver('Fecha de baja guardada')}catch(x){msg('Error: '+x,1)}};
+ if($('#bj_ok'))$('#bj_ok').onclick=async()=>{const t=D.Llantas.find(x=>x.id===$('#bj_l').value),f=$('#bj_f').value,m=$('#bj_m').value.trim();if(!t||!f||!m)return msg('Indique llanta, fecha y motivo',1);if(f>today())return msg('La fecha no puede ser futura',1);
+  $('#bj_ok').disabled=true;try{await call('save','Llantas',{id:t.id,estado:'Baja',equipo:'',posicion:''});await call('save','MovLlantas',{llanta:t.codigo,fecha:f,origen:t.estado,destino:'Baja',km:'',prof:t.prof_actual||'',motivo:'[Retiro → Baja] '+m,responsable:U.u});await volver('Llanta '+t.codigo+' dada de baja')}catch(x){msg('Error: '+x,1);$('#bj_ok').disabled=false}}}
 function diagView(b){const cs=eqs().map(e=>e.codigo);window.dq=cs.includes(window.dq)?window.dq:cs[0];RS=rsInit(dq);
  b.innerHTML=`<div class=bar>${optSel('dsel',cs,dq)}</div><div class=dgs>${diag(dq)}</div>${legend()}<small>Clic en un puesto: instalar una llanta de bodega, retirarla (a bodega, taller, reencauche o baja) o ver su hoja de vida.</small>`;
  $('#dsel').onchange=e=>{dq=e.target.value;diagView(b)};b.querySelector('.dgs').onclick=e=>{const t=e.target.closest('.t');if(t)slot(t.dataset.k.split('|')[1],dq)}}
 function slot(pos,eq){const l=D.Llantas.find(x=>x.estado==='Instalada'&&x.equipo===eq&&x.posicion===pos),d=$('#dlg'),ok=U.rol==='Administrador'||['Mantenimiento','Mecanico'].includes(U.rol),bod=D.Llantas.filter(x=>x.estado==='Bodega');
- d.innerHTML=`<h3>${esc(eq)} · ${pos}</h3>${l?`<p>Instalada: <b>${esc(l.codigo)}</b> ${esc(l.marca)} ${esc(l.medida)} · ${esc(l.prof_actual||'—')} mm</p><p>Código impreso en la llanta: <b>${esc(l.codigo_llanta||'sin registrar')}</b></p>`:bod.length?`<label>Llanta a instalar (de bodega)</label><select id=lc>${bod.map(x=>`<option value="${x.id}">${esc(x.codigo)} · ${esc(x.marca)} ${esc(x.medida)}</option>`).join('')}</select>`:'<p>No hay llantas en bodega. Use «Nueva compra» o retire una llanta de otro puesto.</p>'}<div class=fg><div><label>km del equipo</label><input id=mk type=number></div><div><label>profundidad banda (mm)</label><input id=mp type=number step=0.1></div>${l?`<div class=w><label>destino del retiro</label><select id=rd><option>Bodega</option><option>Taller</option><option>Reencauche</option><option>Baja</option></select></div>`:''}<div class=w><label>motivo</label><input id=mo></div></div><div class=bar style="margin-top:10px">${ok&&(l||bod.length)?`<button id=ok>${l?'Retirar':'Instalar'}</button>`:''}${l?'<button class=s id=hv2>Hoja de vida de la llanta</button>':''}<button class=s id=cx>Cerrar</button></div>`;d.showModal();$('#cx').onclick=()=>d.close();
+ d.innerHTML=`<h3>${esc(eq)} · ${pos}</h3>${l?`<p>Instalada: <b>${esc(l.codigo)}</b> ${esc(l.marca)} ${esc(l.medida)} · ${esc(l.prof_actual||'—')} mm</p><p>Código impreso en la llanta: <b>${esc(l.codigo_llanta||'sin registrar')}</b></p>`:bod.length?`<label>Llanta a instalar (de bodega)</label><select id=lc>${bod.map(x=>`<option value="${x.id}">${esc(x.codigo)} · ${esc(x.marca)} ${esc(x.medida)}</option>`).join('')}</select>`:'<p>No hay llantas en bodega. Use «Nueva compra» o retire una llanta de otro puesto.</p>'}<div class=fg><div class=w><label>${l?'fecha del retiro / baja':'fecha de instalación'}</label><input id=mf type=date value="${today()}" max="${today()}"></div><div><label>km del equipo</label><input id=mk type=number></div><div><label>profundidad banda (mm)</label><input id=mp type=number step=0.1></div>${l?`<div class=w><label>destino del retiro</label><select id=rd><option>Bodega</option><option>Taller</option><option>Reencauche</option><option>Baja</option></select></div>`:''}<div class=w><label>motivo</label><input id=mo></div></div><div class=bar style="margin-top:10px">${ok&&(l||bod.length)?`<button id=ok>${l?'Retirar':'Instalar'}</button>`:''}${l?'<button class=s id=hv2>Hoja de vida de la llanta</button>':''}<button class=s id=cx>Cerrar</button></div>`;d.showModal();$('#cx').onclick=()=>d.close();
  if(l)$('#hv2').onclick=()=>tireInfo(l.codigo);
- if($('#ok'))$('#ok').onclick=async()=>{try{const t=l||D.Llantas.find(x=>x.id===$('#lc').value),rd=l?$('#rd').value:'',dest=l?{estado:rd,equipo:'',posicion:''}:{estado:'Instalada',equipo:eq,posicion:pos};
+ if($('#ok'))$('#ok').onclick=async()=>{try{const mf=$('#mf').value;if(!mf)return msg('Indique la fecha',1);if(mf>today())return msg('La fecha no puede ser futura',1);const t=l||D.Llantas.find(x=>x.id===$('#lc').value),rd=l?$('#rd').value:'',dest=l?{estado:rd,equipo:'',posicion:''}:{estado:'Instalada',equipo:eq,posicion:pos};
   await call('save','Llantas',{id:t.id,...dest,prof_actual:$('#mp').value||t.prof_actual});
-  await call('save','MovLlantas',{llanta:t.codigo,fecha:today(),origen:l?eq+'/'+pos:'Bodega',destino:l?rd:eq+'/'+pos,km:$('#mk').value,prof:$('#mp').value,motivo:(l?'[Retiro → '+rd+'] ':'[Instalación desde bodega] ')+$('#mo').value,responsable:U.u});try{const _o={eq:eq,fecha:today(),km:$('#mk').value,obs:(l?'Retiro de '+t.codigo+' → '+rd:'Instalación de '+t.codigo)+' en '+pos+'. '+$('#mo').value,partes:'Puestos: '+pos+' ('+t.codigo+')'};await window.llAuto('MON',_o);if(l&&(rd==='Baja'||rd==='Reencauche'))await window.llAuto('VID',{..._o,obs:'Renovación: '+t.codigo+' sale a '+rd+'. '+$('#mo').value})}catch(_){}
+  await call('save','MovLlantas',{llanta:t.codigo,fecha:mf,origen:l?eq+'/'+pos:'Bodega',destino:l?rd:eq+'/'+pos,km:$('#mk').value,prof:$('#mp').value,motivo:(l?'[Retiro → '+rd+'] ':'[Instalación desde bodega] ')+$('#mo').value,responsable:U.u});try{const _o={eq:eq,fecha:mf,km:$('#mk').value,obs:(l?'Retiro de '+t.codigo+' → '+rd:'Instalación de '+t.codigo)+' en '+pos+'. '+$('#mo').value,partes:'Puestos: '+pos+' ('+t.codigo+')'};await window.llAuto('MON',_o);if(l&&(rd==='Baja'||rd==='Reencauche'))await window.llAuto('VID',{..._o,obs:'Renovación: '+t.codigo+' sale a '+rd+'. '+$('#mo').value})}catch(_){}
   d.close();msg('Movimiento registrado');tires($('#main'),'diag')}catch(e){msg(e,1)}}}
 function applyPat(k,c){const ax=axes(c),g=isTr(c)?ax.slice(1):ax,mir=(n,j)=>n-1-j,mv=[];
  if(k==='paralela'||k==='cruz')g.forEach((a,i)=>{const nx=g[(i+1)%g.length];a.pos.forEach((p,j)=>mv.push([p,nx.pos[k==='cruz'?mir(a.pos.length,j):j]]))});
@@ -3875,4 +3893,50 @@ document.head.insertAdjacentHTML('beforeend','<style>.llg td,.llg th{vertical-al
 
 </script>
 
+<script>
+/* ===== Kilometraje automático desde el chequeo preoperacional ===== */
+(()=>{
+const F=new Set();
+const val=s=>{const e=document.querySelector(s);return e?String(e.value||'').trim():''};
+const nk=v=>{const t=String(v??'').replace(/[^\d.,]/g,'');if(!t)return null;const n=parseFloat(/^\d{1,3}([.,]\d{3})+$/.test(t)?t.replace(/[.,]/g,''):t.replace(',','.'));return isNaN(n)?null:Math.round(n)};
+const trailer=e=>(D.Traileres||[]).some(x=>x.codigo===e);
+function lectura(eq,f){
+ const q=trailer(eq)?tractoDe(eq):eq;if(!q)return null;
+ const de=(t,c,n)=>(D[t]||[]).filter(p=>p.equipo===q&&p.fecha&&nk(p[c])!=null).map(p=>({f:String(p.fecha).slice(0,10),k:nk(p[c]),s:n,q}));
+ let L=de('Preop','km_odometro','Preoperacional');if(!L.length)L=de('Inspecciones','km','Inspección');
+ if(f)L=L.filter(x=>x.f<=f);
+ return L.sort((a,b)=>a.f.localeCompare(b.f)||a.k-b.k).pop()||null}
+const titulo=()=>{const h=document.querySelector('#dlg h3');return h?h.textContent:''};
+/* [selector, equipo, fecha, reemplaza el valor estimado] */
+const C=[
+ ['#mk',()=>titulo().split('·')[0].trim(),()=>val('#mf')],
+ ['input[data-f=kmA],input[data-f=kmB]',i=>i.closest('div').querySelector('label').textContent.replace(/^km actual/i,'').trim(),()=>val('input[data-f=fecha]')],
+ ['#bk',()=>val('#be'),()=>val('#bf')],
+ ['input#ok[type=number]',()=>(titulo().split('·')[1]||'').trim(),()=>val('#of'),1],
+ ['#sv_k',()=>val('#sv_e'),()=>val('#sv_f'),1],
+ ['#eg_k',()=>{const t=val('#eg_e'),q=(D.Tractocamiones||[]).find(x=>t.includes(x.codigo));return q?q.codigo:''},()=>val('#eg_f'),1],
+ ['#fk',()=>val('#fe'),()=>val('#fa')],
+ ['#tzRows input[data-f=km]',i=>{const e=i.closest('tr').querySelector('[data-f=eq]');return e?e.value:''},i=>{const e=i.closest('tr').querySelector('[data-f=fi]');return e?e.value:''}],
+ ['#pl_k',()=>(titulo().split('·')[1]||'').trim(),()=>val('#pl_u')||'0'],
+ ['#dlg [data-n=km]',()=>val('#dlg [data-n=tracto]')||val('#dlg [data-n=trailer]'),()=>val('#dlg [data-n=fecha]')]
+];
+function poner(o){const{i,c}=o;if(!i.isConnected){F.delete(o);return}if(i.disabled||i.readOnly)return;
+ const eq=c[1](i),r=eq?lectura(eq,c[2](i)):null;
+ if(o.manual===undefined){if(!eq)return;o.manual=!c[3]&&i.value!==''&&!(r&&String(r.k)===i.value)}
+ let t='';
+ if(r){if(!o.manual&&i.value!==String(r.k)){i.value=r.k;o.auto=String(r.k);i.dispatchEvent(new Event('input',{bubbles:true}))}else if(!o.manual)o.auto=i.value;
+  t='Preoperacional'+(r.s==='Inspección'?' (inspección)':'')+': '+r.k.toLocaleString('es-CO')+' km del '+fmtD(r.f)+(r.q!==eq?' · tractocamión '+r.q:'')}
+ else{if(!o.manual&&o.auto&&i.value===o.auto){i.value='';o.auto='';i.dispatchEvent(new Event('input',{bubbles:true}))}
+  if(eq)t=trailer(eq)&&!tractoDe(eq)?'Tráiler sin tractocamión acoplado: escriba el km.':'Sin lectura del preoperacional para esa fecha: verifique el km.'}
+ if(i.closest('table'))i.title=t;else if(o.h.textContent!==t)o.h.textContent=t}
+const todos=()=>F.forEach(o=>{try{poner(o)}catch(e){console.warn(e)}});
+function buscar(){let nuevo=false;
+ C.forEach(c=>document.querySelectorAll(c[0]).forEach(i=>{if(i.dataset.kmp||i.matches('[data-n=km]')&&document.querySelector('#dlg [data-n=equipo]'))return;
+  i.dataset.kmp=1;const h=document.createElement('small');h.style.display='block';if(!i.closest('table'))i.closest('div').appendChild(h);
+  i.addEventListener('input',e=>{if(e.isTrusted)o.manual=true});const o={i,c,h};F.add(o);nuevo=true}));
+ if(nuevo){todos();Promise.all(['Tractocamiones','Traileres','Acoplamientos','Preop','Inspecciones'].map(e=>Promise.resolve().then(()=>load(e)).catch(()=>{}))).then(todos)}}
+new MutationObserver(()=>setTimeout(buscar,0)).observe(document.documentElement,{childList:true,subtree:true});
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(!e.target.dataset.kmp)setTimeout(todos,0)}));
+})();
+</script>
 </body></html>
