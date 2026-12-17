@@ -1128,27 +1128,58 @@ async function inspNovedades(x){await load('Novedades');const j=x.j,r=x.r,isT=(D
 /* ---- página ---- */
 /* ---- Escáner de motor: lectura de foto/informe con IA ---- */
 const ESC_T='Escáner de motor';
-const escB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
-async function escBloque(f){
- if(/pdf/i.test(f.type))return{type:'document',source:{type:'base64',media_type:'application/pdf',data:await escB64(f)}};
- if(/^image\//.test(f.type)){const i=await createImageBitmap(f),k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return{type:'image',source:{type:'base64',media_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}}}
- return{type:'text',text:await f.text()}}
-async function escIA(files,cf){
- const content=[];for(const f of files)content.push(await escBloque(f));
- content.push({type:'text',text:'Eres técnico en motores diésel de tractocamión. Lee la foto o informe del escáner y responde solo con JSON: {"motor":"","ecm":"","fecha_lectura":"AAAA-MM-DD","horas_motor":"","puede_operar":"Si|No","resumen":"","codigos":[{"codigo":"","conteo":"","lampara":"","descripcion":"nombre corto de la falla","significa":"qué significa en palabras sencillas","diagnostico":"por qué se produce: causas probables","parte":"parte del vehículo","revisar":"qué hay que hacer, pasos concretos","prioridad":"P1|P2|P3|P4"}]}. No inventes códigos: transcribe solo los legibles y di en resumen lo que no se lea o sea dudoso. Indica si están activos o inactivos.'});
- const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cf.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:cf.model,max_tokens:4000,messages:[{role:'user',content}]})});
- const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||'error '+r.status);
- const o=window.escAI.parseJ((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));if(!o||!Array.isArray(o.codigos)||!o.codigos.length)throw new Error('no se identificaron códigos de falla; tome la foto más cerca y sin reflejos');return o}
+/* Agente local: OCR en el navegador + catálogo de códigos Cummins (sin API) */
+const ESC_KB={};`111|P1|Falla interna de la ECM|El computador del motor detecta un error propio|Alimentación o tierras deficientes, o ECM dañada|ECM y su arnés|Medir alimentación y tierras; diagnosticar con INSITE antes de reemplazar
+115|P1|Pérdida de señal de velocidad del motor|La ECM no recibe las RPM y el motor puede apagarse|Sensores de posición, cableado o rueda dentada|Sensores de posición del motor|Revisar conectores, cableado y ambos sensores
+122|P2|Sensor de presión del múltiple: voltaje alto|La lectura del turbo no es confiable y baja la potencia|Cable en corto o sensor dañado|Múltiple de admisión|Revisar conector, arnés y sensor
+123|P2|Sensor de presión del múltiple: voltaje bajo|La lectura del turbo no es confiable y baja la potencia|Cable abierto, a tierra o sensor dañado|Múltiple de admisión|Revisar conector, arnés y sensor
+131|P1|Sensor del acelerador: voltaje alto|El pedal envía una señal fuera de rango|Cable en corto o sensor del pedal dañado|Pedal del acelerador|Revisar conector, arnés y señal en todo el recorrido
+132|P1|Sensor del acelerador: voltaje bajo|El pedal envía una señal fuera de rango; el motor pierde potencia y velocidad|Cable roto o a tierra, pines sulfatados o sensor dañado|Pedal del acelerador, conector y arnés|Limpiar pines, medir alimentación de 5 V y señal; reemplazar el pedal si falla
+135|P2|Sensor de presión de aceite: voltaje alto|Se pierde la vigilancia de la presión de aceite|Cableado o sensor|Sensor de presión de aceite|Verificar nivel y presión con manómetro; revisar sensor y arnés
+141|P2|Sensor de presión de aceite: voltaje bajo|Se pierde la vigilancia de la presión de aceite|Cableado o sensor|Sensor de presión de aceite|Verificar nivel y presión con manómetro; revisar sensor y arnés
+143|P1|Presión de aceite baja|El motor puede sufrir daño por falta de lubricación|Nivel bajo, fuga, filtro, bomba o desgaste|Sistema de lubricación|Detener el motor; revisar nivel, fugas y presión con manómetro
+144|P2|Sensor de temperatura del refrigerante: voltaje alto|La temperatura leída no es confiable|Cableado o sensor|Sensor de temperatura del refrigerante|Revisar conector, arnés y sensor
+145|P2|Sensor de temperatura del refrigerante: voltaje bajo|La temperatura leída no es confiable|Cableado o sensor|Sensor de temperatura del refrigerante|Revisar conector, arnés y sensor
+146|P1|Temperatura de refrigerante alta|El motor se está recalentando|Nivel bajo, radiador sucio, fan clutch, termostato o correa|Sistema de enfriamiento|Revisar nivel, fugas, radiador, ventilador y termostato
+151|P1|Temperatura de refrigerante crítica|Recalentamiento grave con riesgo de daño del motor|Falta de refrigerante o falla de enfriamiento|Sistema de enfriamiento|No operar hasta corregir; revisar todo el circuito
+153|P2|Sensor de temperatura de admisión: voltaje alto|Lectura de admisión no confiable|Cableado o sensor|Sensor del múltiple de admisión|Revisar conector, arnés y sensor
+154|P2|Sensor de temperatura de admisión: voltaje bajo|Lectura de admisión no confiable|Cableado o sensor|Sensor del múltiple de admisión|Revisar conector, arnés y sensor
+155|P1|Temperatura del aire de admisión muy alta|El aire entra muy caliente; el motor reduce potencia y puede apagarse|Intercooler o radiador obstruido, fan clutch, correas o sensor|Admisión y enfriamiento|Lavar intercooler y radiador, probar fan clutch, revisar correas, fugas y sensor
+197|P2|Nivel de refrigerante bajo|Falta refrigerante|Fuga o consumo|Tanque y mangueras de refrigerante|Completar y buscar fugas
+235|P1|Nivel de refrigerante muy bajo|El motor se protege por falta de refrigerante|Fuga importante|Sistema de enfriamiento|No operar; buscar fuga y completar nivel
+415|P1|Presión de aceite crítica|Riesgo inmediato de daño del motor|Falta de aceite, bomba o desgaste|Sistema de lubricación|Apagar el motor y remolcar si la presión no se recupera
+422|P2|Señal errática del sensor de nivel de refrigerante|El motor queda sin protección por nivel de refrigerante|Sensor, conector o cableado defectuoso|Sensor de nivel de refrigerante|Verificar nivel real y fugas; revisar conector, cable y sensor
+431|P1|Validación de ralentí: señal no válida|El pedal no confirma si está en ralentí|Interruptor del pedal o arnés|Pedal del acelerador|Revisar junto con el sensor del acelerador
+432|P1|Validación de ralentí no coincide con el acelerador|El motor puede quedar solo en ralentí|Interruptor o sensor del pedal desajustado o dañado|Pedal del acelerador|Probar el conjunto del pedal y su arnés; reemplazar si falla
+434|P2|Pérdida de alimentación de la ECM|La ECM se quedó sin corriente sin apagar con la llave|Batería, bornes, fusible o cableado|Sistema eléctrico|Revisar bornes, fusibles, tierras y cable directo a batería
+441|P2|Voltaje de batería bajo|El sistema eléctrico no tiene carga suficiente|Batería, alternador o conexiones|Sistema de carga|Medir batería y alternador; limpiar bornes
+442|P2|Voltaje de batería alto|Sobrecarga que puede dañar componentes|Regulador del alternador|Alternador|Medir voltaje de carga y corregir regulador
+482|P2|Baja presión de suministro de combustible|No llega suficiente combustible; baja potencia o no arranca|Filtro tapado, entrada de aire o bomba|Sistema de combustible|Cambiar filtros, drenar agua, revisar mangueras y bomba`.split('\n').forEach(l=>{const [c,prioridad,descripcion,significa,diagnostico,parte,revisar]=l.split('|');ESC_KB[c.padStart(4,'0')]={prioridad,descripcion,significa,diagnostico,parte,revisar}});
+const escJs=u=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${u}"]`))return ok();const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>{e.remove();no(new Error('sin internet para cargar el lector'))};document.head.appendChild(e)});
+async function escImg(src,w,h,W){const k=Math.min(3,W/w),c=document.createElement('canvas');c.width=w*k;c.height=h*k;const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.5)';x.drawImage(src,0,0,c.width,c.height);return c}
+async function escLeer(files,paso){let t='';
+ for(const f of files){
+  if(/^image\//.test(f.type)){await escJs('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');const i=await createImageBitmap(f);
+   let n=0;for(const W of [2600,3200]){const r=await Tesseract.recognize(await escImg(i,i.width,i.height,W),'spa',{logger:m=>{if(m.status==='recognizing text')paso(Math.round(n*50+m.progress*50))}});t+=r.data.text+'\n';n++}}
+  else if(/pdf/i.test(f.type)){const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await escJs(B+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+   for(let n=1;n<=d.numPages;n++)t+=(await(await d.getPage(n)).getTextContent()).items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
+  else t+=await f.text()+'\n'}
+ return t}
+function escDiag(t){const C=new Map(),L=t.split('\n');
+ L.forEach(l=>{for(const m of l.matchAll(/(?:^|[^\d:.])([0Oo][1-9]\d{2})(?![\d:])/g)){const c='0'+m[1].slice(1),r=l.slice(m.index+m[0].length),q=r.match(/(in)?activ[ao]\D{0,8}(\d+)/i),lm=r.match(/rojo|[aá]mbar/i);
+  const v=C.get(c);if(v){v.conteo=v.conteo||(q?q[2]:'');v.lampara=v.lampara||(lm?lm[0]:'');v.estado=v.estado||(q?(q[1]?'Inactiva':'Activa'):'')}else C.set(c,{codigo:c,conteo:q?q[2]:'',lampara:lm?lm[0]:'',estado:q?(q[1]?'Inactiva':'Activa'):'',...(ESC_KB[c]||{prioridad:'P3',descripcion:'Código no incluido en el catálogo',significa:'No hay una interpretación confiable cargada para este código',diagnostico:'Requiere consulta del manual',parte:'Por determinar',revisar:'Consultar el manual Cummins o INSITE antes de intervenir'})})}});
+ return[...C.values()]}
+
 function escCard(c){const p=c.prioridad||'P3',col=p==='P1'?'#c62828':p==='P2'?'#ce8813':'#1565c0',f=(t,v)=>v?`<div style="margin-top:8px;padding:8px 10px;border:1px solid #d8e0ea;border-radius:8px"><b>${t}</b><br>${esc(v)}</div>`:'';
- return`<div style="background:#fff;color:#12202e;border-radius:12px;border-top:6px solid ${col};padding:14px;box-shadow:0 1px 4px #0002"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:1.15em">Código ${esc(c.codigo)}</b><b style="color:${col}">Prioridad ${esc(p)}</b></div>${f('Falla generada',c.descripcion+(c.conteo?' · conteo '+c.conteo:'')+(c.lampara?' · lámpara '+c.lampara:''))}${f('Qué significa',c.significa)}${f('Diagnóstico',c.diagnostico)}${f('Parte del vehículo',c.parte)}${f('Qué hay que hacer',c.revisar)}</div>`}
-const escGrid=C=>`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin:10px 0">${C.map(escCard).join('')}</div>`;
+ return`<div style="background:#fff;color:#12202e;border-radius:12px;border-left:6px solid ${col};padding:14px;box-shadow:0 1px 4px #0002"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:1.15em">Código ${esc(c.codigo)}</b><b style="color:${col}">Prioridad ${esc(p)}</b></div><div style="display:flex;flex-wrap:wrap;gap:0 12px"><div style="flex:1 1 280px">${f('Falla generada',c.descripcion+(c.estado?' · '+c.estado:'')+(c.conteo?' · conteo '+c.conteo:'')+(c.lampara?' · lámpara '+c.lampara:''))}${f('Qué significa',c.significa)}${f('Diagnóstico (causas probables)',c.diagnostico)}</div><div style="flex:1 1 280px">${f('Parte del vehículo',c.parte)}${f('Qué hay que hacer',c.revisar)}</div></div></div>`}
+const escGrid=C=>`<div style="display:grid;gap:12px;margin:10px 0">${C.map(escCard).join('')}</div>`;
 const escTxt=c=>[c.prioridad,c.codigo,c.descripcion,c.conteo,c.lampara,c.significa,c.diagnostico,c.parte,c.revisar].map(v=>String(v??'').replace(/[¦\n]/g,' ')).join(' ¦ ');
 const escDe=t=>String(t||'').split('\n').map(l=>{const [prioridad,codigo,descripcion,conteo,lampara,significa,diagnostico,parte,revisar]=l.split(' ¦ ');return codigo?{prioridad,codigo,descripcion,conteo,lampara,significa,diagnostico,parte,revisar}:{prioridad:'',codigo:'—',descripcion:l}});
 async function escTab(b){
  await load('Novedades');
  const hist=(D.Novedades||[]).filter(n=>n.tipo===ESC_T).sort((x,y)=>String(y.fecha).localeCompare(String(x.fecha)));
  b.innerHTML=`<p><small>Seleccione el vehículo y adjunte la foto o el informe: la lectura inicia sola. Confirme el diagnóstico con las pruebas del manual del motor.</small></p>
- <div class=bar><select id=eq><option value="">Seleccione el vehículo</option>${(D.Tractocamiones||[]).map(q=>`<option>${esc(q.codigo)}</option>`).join('')}</select><input type=file id=ef multiple accept="image/*,.pdf,.txt,.csv"></div><div id=er></div>
+ <div class=bar><select id=eq><option value="">Seleccione el vehículo</option>${(D.Tractocamiones||[]).map(q=>`<option>${esc(q.codigo)}</option>`).join('')}</select><input type=file id=ef multiple accept="image/*,.pdf,.txt,.csv"><input id=em placeholder="¿Faltó un código? Escríbalo aquí" style="max-width:280px"></div><div id=er></div>
  <h4>Lecturas registradas</h4>${hist.length?hist.map(n=>`<details><summary><b>${fmtD(n.fecha)} · ${esc(n.tracto)} · ${esc(n.prioridad)} · ${esc(n.estado)}</b></summary>${escGrid(escDe(n.descripcion))}</details>`).join(''):'<p>Aún no hay lecturas registradas.</p>'}`;
  const out=b.querySelector('#er'),$b=i=>b.querySelector(i);
  const ver=o=>{const C=[...o.codigos].sort((x,y)=>String(x.prioridad).localeCompare(String(y.prioridad)));
@@ -1157,9 +1188,13 @@ async function escTab(b){
    const p=C[0].prioridad||'P2';ev.target.disabled=true;
    try{await call('save','Novedades',{fecha:o.fecha_lectura||today(),tracto:eq,trailer:'',componente:'Motor',tipo:ESC_T,descripcion:C.map(escTxt).join('\n'),riesgo:p==='P1'?'Alto':'Medio',puede_operar:o.puede_operar==='No'?'No':'Si',prioridad:p,estado:'Nueva',origen:ESC_T});
     msg('Lectura registrada en Novedades: ya puede crear la orden de trabajo');await escTab(b)}catch(e){ev.target.disabled=false;msg('Error: '+(e&&e.message||e),1)}}};
- $b('#ef').onchange=async ev=>{const inp=ev.target,f=[...inp.files],cf=window.escAI.cfgGet();if(!f.length)return;
-  if(!cf.key){out.innerHTML='<p class=bad>La foto no se puede leer: este navegador no tiene la llave de la IA. Configúrela una sola vez desde Novedades.</p>';inp.value='';return}
-  inp.disabled=true;out.innerHTML='<p>Leyendo y diagnosticando…</p>';try{ver(await escIA(f,cf))}catch(e){out.innerHTML='<p class=bad>No se pudo leer: '+esc(e.message||e)+'</p>'}inp.disabled=false;inp.value=''}}
+ let leidos=[],foto='';
+ const mostrar=()=>{const C=leidos;if(!C.length){out.innerHTML='<p class=bad>No se reconocieron códigos en el archivo. Tome la foto de frente, más cerca y sin reflejos, o escriba los códigos en la casilla.</p>';return}
+  ver({codigos:C,resumen:'Se identificaron '+C.length+' códigos. Compárelos con la pantalla del escáner antes de registrar.',puede_operar:C.some(c=>c.prioridad==='P1'&&c.estado==='Activa')?'No':'Si'});if(foto)out.insertAdjacentHTML('afterbegin',`<img src="${foto}" alt="Foto cargada" style="max-width:320px;width:100%;border-radius:8px">`)};
+ $b('#ef').onchange=async ev=>{const inp=ev.target,f=[...inp.files];if(!f.length)return;inp.disabled=true;foto=/^image\//.test(f[0].type)?URL.createObjectURL(f[0]):'';
+  out.innerHTML='<p id=ep>El agente está leyendo el archivo…</p>';
+  try{leidos=escDiag(await escLeer(f,n=>{const e=$b('#ep');if(e)e.textContent='Leyendo la foto… '+n+' %'}));mostrar()}catch(e){out.innerHTML='<p class=bad>No se pudo leer: '+esc(e.message||e)+'</p>'}inp.disabled=false;inp.value=''};
+ $b('#em').onchange=ev=>{const n=escDiag((ev.target.value.match(/\d{3,4}/g)||[]).map(c=>' '+c.padStart(4,'0')).join('\n'));ev.target.value='';leidos=[...leidos,...n.filter(x=>!leidos.some(y=>y.codigo===x.codigo))];mostrar()}}
 
 async function inspPage(m,tab){await Promise.all(['Tractocamiones','Traileres','Inspecciones','Novedades'].map(load));tab=tab||window.itab||'pre';window.itab=tab;
  const TS=[['pre','📋 Preoperacional (conductores)'],['adm','🔧 Inspecciones de mantenimiento'],['cat','🧩 Componentes inspeccionados'],['esc','🔌 Escáner de motor'],['carga','⬆ Cargar reporte']];
@@ -1713,7 +1748,7 @@ window.iaCell=n=>`<span class=iacel data-dx="${E_(n.id)}">${celHtml(n)}</span>`;
 let AT=0;
 window.iaAuto=async function(N){
  const my=++AT,cf=cfgGet(),b=document.getElementById('nia');
- if(b){b.textContent=cf.key?'🤖 IA conectada':'🤖 Conectar IA';b.onclick=cfgDlg}
+ if(b){b.hidden=true}
  if(!cf.key||!cf.auto)return;
  const upd=n=>document.querySelectorAll('[data-dx="'+n.id+'"]').forEach(e=>e.innerHTML=celHtml(n));
  const pend=(N||[]).filter(n=>n.id&&['Nueva','En evaluacion',''].includes(n.estado||'')&&hasTxt(n)&&String(n.descripcion||'').trim().length>=8&&needsAI(n,cf))
