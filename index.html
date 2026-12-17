@@ -643,13 +643,14 @@ const zErr=x=>msg('Error: '+x+(window.srvMissR?' — falta agregar las entidades
 
 /* ---- Control del cambio de aceite por odómetro (preoperacional) + Satrack ---- */
 function oilOdoTable(R){
+ const km=v=>v==null?'—':fmt(v)+' km',dif=(x,y)=>{if(x==null||y==null)return'—';const d=x-y,t=(d>0?'+':'')+fmt(d)+' km';return Math.abs(d)>500?'<span class="b o">'+t+'</span>':t};
  const rows=R.map(r=>{const e=r.eq,a=r.ac,pre=lastPre(e);
-  if(!a)return[esc(e),'Sin registro de cambio','—','—','—','—','—','—'];
-  const s=a.sn,kS=s.kmSvc,ap=s.src&&/preoperacional/.test(s.src)?' <span class="b y" title="El cambio no trae km: se tomó del preoperacional más cercano a su fecha">≈</span>':'',
-   odo=pre&&kS!=null?pre.km-kS:null,sat=s.sat!=null&&s.satDias?s.sat:null,dif=odo!=null&&sat!=null?odo-sat:null,
-   df=dif==null?'—':(Math.abs(dif)>Math.max(500,.05*Math.abs(odo))?'<span class="b o" title="Posible falta de informes Satrack o lectura errada">'+(dif>0?'+':'')+fmt(dif)+' km</span>':(dif>0?'+':'')+fmt(dif)+' km');
-  return[esc(e),fmtD(sd(a.rec)),kS!=null?fmt(kS)+' km'+ap:'<span class="b y">Sin odómetro</span>',pre?fmt(pre.km)+' km · '+fmtD(pre.fecha):'<span class="b y">Sin preoperacional</span>',odo!=null?fmt(odo)+' km':'—',sat!=null?fmt(sat)+' km ('+s.satDias+' d)':'—',df,a.rk!=null?fmt(a.rk)+' km':'—']});
- return TB(['Equipo','Último cambio','Odómetro al cambio','Último odómetro (preoperacional)','Recorrido por odómetro','Recorrido Satrack desde el cambio','Diferencia','Faltan para el cambio'],rows)+'<p><small><b>Recorrido por odómetro</b> = último odómetro del chequeo preoperacional − odómetro del último cambio. <b>Faltan</b> usa ese odómetro más los km de Satrack posteriores a la última lectura, contra el intervalo configurado. «Diferencia» compara odómetro y Satrack: si es grande, revise que estén cargados todos los informes diarios.</small></p>'}
+  if(!a)return[esc(e),'Sin registro de cambio',...Array(9).fill('—')];
+  const s=a.sn,kS=s.kmSvc,okP=pre&&pre.km>0,odo=okP&&kS>0&&pre.km>=kS?pre.km-kS:null,sat=s.sat!=null&&s.satDias?s.sat:null,
+   fS=sat!=null?a.ik-sat:null,fO=odo!=null?a.ik-odo:null,bad=t=>'<span class="b y">'+t+'</span>';
+  return[esc(e),fmtD(sd(a.rec))+'<br>'+(kS>0?km(kS):bad('Sin odómetro')),okP?km(pre.km)+' · '+fmtD(pre.fecha):bad(pre?'Lectura en 0: corregir':'Sin preoperacional'),km(a.ik),
+   km(odo),sat!=null?km(sat)+' ('+s.satDias+' d)':'—','<b>'+km(a.rk)+'</b>',km(fS),dif(a.rk,fS),km(fO),dif(a.rk,fO)]});
+ return TB(['Equipo','Último cambio y odómetro','Último odómetro (preoperacional)','Intervalo','Recorrido por odómetro','Recorrido Satrack','Faltan (sistema)','Faltan según Satrack','Diferencia sistema − Satrack','Faltan según odómetro','Diferencia sistema − odómetro'],rows)+'<p><small><b>Faltan según Satrack</b> = intervalo − km Satrack desde el cambio. <b>Faltan según odómetro</b> = intervalo − (último odómetro − odómetro al cambio). <b>Diferencia</b> = faltan del sistema − faltan de la fuente; si es positiva, el sistema muestra más margen del real. Se resalta cuando supera 500 km. Un valor negativo en «Faltan» significa cambio vencido.</small></p>'}
 
 /* ---- Intervalo de cambio de aceite (por equipo o toda la flota) ---- */
 const OC_K='Cambio de aceite y filtros de motor',OC_H='Cambio de aceite de motor (horas de uso)';
@@ -1125,11 +1126,41 @@ async function inspNovedades(x){await load('Novedades');const j=x.j,r=x.r,isT=(D
  await load('Novedades');return{n,sk}}
 
 /* ---- página ---- */
+/* ---- Escáner de motor: lectura de foto/informe con IA ---- */
+const ESC_T='Escáner de motor',ESC_EJ={"motor": "Cummins ISX", "ecm": "CM570", "fecha_lectura": "2026-12-10", "horas_motor": "12123:19:41", "puede_operar": "Si", "resumen": "Todos los códigos están inactivos (historial, no presentes en la lectura). Revisar primero acelerador y temperatura de admisión.", "codigos": [{"codigo": "0132", "conteo": "255", "lampara": "Rojo", "descripcion": "Sensor de posición del pedal del acelerador: voltaje bajo", "parte": "Pedal del acelerador, conector y arnés", "revisar": "Pines y sulfatación, cable roto o a tierra, alimentación de 5 V y señal en todo el recorrido del pedal", "prioridad": "P1"}, {"codigo": "0431", "conteo": "2", "lampara": "Ámbar", "descripcion": "Interruptor de validación de ralentí: señal no válida", "parte": "Pedal del acelerador (interruptor de ralentí)", "revisar": "Revisar junto con el 0132: arnés, conector e interruptor", "prioridad": "P1"}, {"codigo": "0432", "conteo": "4", "lampara": "Rojo", "descripcion": "Validación de ralentí no coincide con la posición del acelerador", "parte": "Pedal del acelerador (interruptor y sensor)", "revisar": "Calibración y estado del conjunto del pedal; reemplazar si falla la prueba", "prioridad": "P1"}, {"codigo": "0155", "conteo": "10", "lampara": "Rojo", "descripcion": "Temperatura del aire de admisión muy alta", "parte": "Sistema de admisión y enfriamiento", "revisar": "Limpieza de intercooler y radiador, fan clutch, correas, fugas de aire y sensor", "prioridad": "P1"}, {"codigo": "0422", "conteo": "154", "lampara": "Ámbar", "descripcion": "Señal del sensor de nivel de refrigerante errática: motor sin esa protección", "parte": "Sensor de nivel de refrigerante", "revisar": "Nivel real y fugas, conector, cableado y sensor", "prioridad": "P2"}, {"codigo": "0482", "conteo": "4", "lampara": "Ámbar", "descripcion": "Baja presión de suministro de combustible", "parte": "Sistema de combustible", "revisar": "Filtros y trampa de agua, entradas de aire, mangueras, bomba de transferencia", "prioridad": "P2"}]};
+const escB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+async function escBloque(f){
+ if(/pdf/i.test(f.type))return{type:'document',source:{type:'base64',media_type:'application/pdf',data:await escB64(f)}};
+ if(/^image\//.test(f.type)){const i=await createImageBitmap(f),k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return{type:'image',source:{type:'base64',media_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}}}
+ return{type:'text',text:await f.text()}}
+async function escIA(files,cf){
+ const content=[];for(const f of files)content.push(await escBloque(f));
+ content.push({type:'text',text:'Eres técnico en motores diésel de tractocamión. Lee la foto o informe del escáner y responde solo con JSON: {"motor":"","ecm":"","fecha_lectura":"AAAA-MM-DD","horas_motor":"","puede_operar":"Si|No","resumen":"","codigos":[{"codigo":"","conteo":"","lampara":"","descripcion":"","parte":"parte del vehículo","revisar":"pasos concretos","prioridad":"P1|P2|P3|P4"}]}. No inventes códigos: transcribe solo los legibles y di en resumen lo que no se lea o sea dudoso. Indica si están activos o inactivos.'});
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cf.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:cf.model,max_tokens:4000,messages:[{role:'user',content}]})});
+ const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||'error '+r.status);
+ const o=parseJ((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));if(!o||!Array.isArray(o.codigos)||!o.codigos.length)throw new Error('no se identificaron códigos de falla; tome la foto más cerca y sin reflejos');return o}
+async function escTab(b){
+ await load('Novedades');
+ const hist=(D.Novedades||[]).filter(n=>n.tipo===ESC_T).sort((x,y)=>String(y.fecha).localeCompare(String(x.fecha)));
+ b.innerHTML=`<p><small>Cargue una o varias fotos de la pantalla del escáner, o el informe (PDF, TXT, CSV). El diagnóstico de la IA es una guía: confírmelo con las pruebas del manual del motor.</small></p>
+ <div class=bar><select id=eq><option value="">Seleccione el vehículo</option>${(D.Tractocamiones||[]).map(q=>`<option>${esc(q.codigo)}</option>`).join('')}</select><input type=file id=ef multiple accept="image/*,.pdf,.txt,.csv"><button id=eg>Leer y diagnosticar</button><button id=ex>Usar lectura de la foto del 10/12/2026</button><button id=ek>Conectar IA</button></div><div id=er></div>
+ <h4>Lecturas registradas</h4>${hist.length?TB(['Fecha','Vehículo','Prioridad','Estado','Códigos y diagnóstico'],hist.map(n=>[fmtD(n.fecha),esc(n.tracto),esc(n.prioridad),esc(n.estado),'<span style="white-space:pre-line">'+esc(n.descripcion)+'</span>'])):'<p>Aún no hay lecturas registradas.</p>'}`;
+ const out=b.querySelector('#er'),$b=i=>b.querySelector(i);
+ const ver=o=>{const C=[...o.codigos].sort((x,y)=>String(x.prioridad).localeCompare(String(y.prioridad)));
+  out.innerHTML=`<h4>Diagnóstico · ${esc(o.motor||'')} ${esc(o.ecm||'')} · lectura ${esc(o.fecha_lectura||'sin fecha')}</h4><p>${esc(o.resumen||'')}</p>${TB(['Prioridad','Código','Falla','Conteo / lámpara','Parte a revisar','Qué revisar'],C.map(c=>[esc(c.prioridad),'<b>'+esc(c.codigo)+'</b>',esc(c.descripcion),esc(c.conteo)+' / '+esc(c.lampara),esc(c.parte),esc(c.revisar)]))}<div class=bar><button id=es>Registrar en el sistema</button></div>`;
+  out.querySelector('#es').onclick=async ev=>{const eq=$b('#eq').value;if(!eq)return msg('Seleccione el vehículo',1);if(!canW())return msg('Su rol no permite registrar',1);
+   const p=C[0].prioridad||'P2';ev.target.disabled=true;
+   try{await call('save','Novedades',{fecha:o.fecha_lectura||today(),tracto:eq,trailer:'',componente:'Motor',tipo:ESC_T,descripcion:C.map(c=>`${c.prioridad} · Código ${c.codigo}: ${c.descripcion} (conteo ${c.conteo}). Revisar ${c.parte}: ${c.revisar}`).join('\n'),riesgo:p==='P1'?'Alto':'Medio',puede_operar:o.puede_operar==='No'?'No':'Si',prioridad:p,estado:'Nueva',origen:ESC_T});
+    msg('Lectura registrada en Novedades: ya puede crear la orden de trabajo');await escTab(b)}catch(e){ev.target.disabled=false;msg('Error: '+(e&&e.message||e),1)}}};
+ $b('#ek').onclick=cfgDlg;$b('#ex').onclick=()=>ver(ESC_EJ);
+ $b('#eg').onclick=async ev=>{const f=[...$b('#ef').files],cf=cfgGet();if(!f.length)return msg('Seleccione la foto o el informe',1);if(!cf.key){msg('Primero conecte la IA con su llave de API',1);return cfgDlg()}
+  ev.target.disabled=true;out.innerHTML='<p>Leyendo el archivo…</p>';try{ver(await escIA(f,cf))}catch(e){out.innerHTML='<p class=bad>No se pudo leer: '+esc(e.message||e)+'</p>'}ev.target.disabled=false}}
+
 async function inspPage(m,tab){await Promise.all(['Tractocamiones','Traileres','Inspecciones','Novedades'].map(load));tab=tab||window.itab||'pre';window.itab=tab;
- const TS=[['pre','📋 Preoperacional (conductores)'],['adm','🔧 Inspecciones de mantenimiento'],['cat','🧩 Componentes inspeccionados'],['carga','⬆ Cargar reporte']];
+ const TS=[['pre','📋 Preoperacional (conductores)'],['adm','🔧 Inspecciones de mantenimiento'],['cat','🧩 Componentes inspeccionados'],['esc','🔌 Escáner de motor'],['carga','⬆ Cargar reporte']];
  m.innerHTML=`<h3>Inspecciones</h3><div class=seg id=itb>${TS.map(t=>`<button class="${t[0]===tab?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div id=ib></div>`;
  $('#itb').onclick=e=>{if(e.target.dataset.t)inspPage(m,e.target.dataset.t)};const b=$('#ib');
- if(tab==='cat')inspCat(b);else if(tab==='carga')inspCarga(b,m);else inspList(b,m,tab)}
+ if(tab==='esc')escTab(b);else if(tab==='cat')inspCat(b);else if(tab==='carga')inspCarga(b,m);else inspList(b,m,tab)}
 
 function inspList(b,m,tab){const P=window.ipf=window.ipf||{eq:'',d:addDays(today(),-30),h:today(),res:'',q:''},A=tab==='adm',EQ=eqs().map(q=>q.codigo);
  b.innerHTML=`<p><small>${A?'Inspecciones hechas por el área de mantenimiento (administración) sobre tractocamiones y tráileres, con la misma lista de verificación que usa el conductor. Incluye también los registros manuales anteriores.':'Chequeos preoperacionales diligenciados por los conductores. Se cargan desde el reporte del formulario (pestaña «Cargar reporte» o «Preoperacional vs Satrack»).'}</small></p>
